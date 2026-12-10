@@ -29,7 +29,52 @@ Limits: the laptop must be on and you signed in to Windows (a missed run happens
 ## The Refresh Data button
 - Admin only; same sync; 60 second cooldown; one run at a time; a failure leaves the old data untouched.
 - **On localhost** it uses the Google sign-in on that machine.
-- **On Vercel** there is no Google sign-in, so it fails until the app has an identity of its own (below). It cannot open a login page there: a Vercel function has no browser and no gcloud. Once Option B is set up the button works there too.
+- **On Vercel** it sends you to Google's sign-in page and the refresh runs as the Google account you choose, once the Google sign-in below is set up. With Option B set up instead, it needs no sign-in at all. With neither, it fails.
+
+## Refresh on the live site with your own Google sign-in
+Pressing **Refresh Data** opens Google's sign-in page. You pick the Google account that already reads the Axonify data (the one your laptop refresh uses), allow BigQuery access, and come back about a minute later to "Updated N clients". Data Reliability records the run as `<your email> (Google sign-in)`.
+- The site never stores your Google password or token. Google gives it a one-hour token, the sync uses it once, and the site cancels it straight after.
+- Only the Admin role sees the button, and both sign-in addresses refuse anyone not signed in to the site.
+- It refreshes only when someone presses the button. The nightly refresh still needs your laptop, or Option B.
+- Keep the tab open for the minute it takes after Google sends you back.
+
+### Setting it up (about 15 minutes)
+**1. Google Cloud console: make a sign-in client.** Use a Google Cloud project you can manage: the BigQuery project if you have rights there, otherwise any project of your own (console.cloud.google.com/projectcreate).
+1. APIs & Services, Library: search for **BigQuery API** and press **Enable** in that project.
+2. **Google Auth Platform** (called *OAuth consent screen* in older menus), **Get started**:
+   - App name `Biz Customer Intelligence`, your email as support email.
+   - Audience: **Internal** if offered (the project belongs to your Google Workspace organisation). Otherwise **External**.
+   - Contact email: yours. Agree and **Create**.
+3. If you chose External: **Audience**, **Test users**, **Add users**: every Google account that will press Refresh Data. Leave the app in *Testing*. Google then shows "Google hasn't verified this app" at sign-in; press **Continue**.
+4. **Data Access**, **Add or remove scopes**: tick BigQuery API `.../auth/bigquery`, **Update**, **Save**.
+5. **Clients**, **Create client**:
+   - Application type **Web application**, name `Biz Customer Intelligence refresh`.
+   - Authorized redirect URIs: `https://biz-axonify-data-connect-platform.vercel.app/api/sync/google/callback` (add `http://localhost:3000/api/sync/google/callback` too if you want to try it on your laptop).
+   - **Create**. Copy the **Client ID** and the **Client secret**. Keep the secret private: never paste it into chat or email.
+
+**2. Vercel: give the site the client.** Project Settings, Environment Variables, environment **Production**:
+| Variable | Value | Type |
+|---|---|---|
+| `GOOGLE_OAUTH_CLIENT_ID` | the Client ID (ends `.apps.googleusercontent.com`) | Plain |
+| `GOOGLE_OAUTH_CLIENT_SECRET` | the Client secret | **Sensitive** |
+
+`SITE_URL` must stay `https://biz-axonify-data-connect-platform.vercel.app`, so the address Google sends you back to always matches step 1.5. Then **Deployments**, latest production deployment, **Redeploy**.
+
+**3. Test.**
+1. Settings, Configuration Status: *Google Sign-In for Refresh* reads "Your own Google account, asked each time you press Refresh Data".
+2. Press **Refresh Data**, choose your account, allow access. After about a minute you are back on the same page with "Updated N clients".
+3. Data Reliability shows the run as `<your email> (Google sign-in)`.
+
+### If it goes wrong
+| What you see | Meaning and fix |
+|---|---|
+| Google: `redirect_uri_mismatch` | The redirect URI in step 1.5 differs from the site address. Copy it exactly, `https`, no trailing slash |
+| Google: `access_denied`, or "app not available" | External app and your account is not a test user (step 1.3) |
+| Google: `admin_policy_enforced` | Your Workspace admin blocks apps asking for Google Cloud access. Ask them to trust the Client ID under Security, API controls |
+| "Google did not accept the sign-in" | Client ID or secret in Vercel is wrong, or the deployment was not redeployed. Vercel's function log shows Google's error code |
+| "BigQuery access was not granted" | The BigQuery box was unticked on Google's page. Press Refresh Data again and allow it |
+| "Refresh failed. Data Reliability shows why" | Signed in fine, but that account cannot read the Axonify data. Use the account your laptop refresh uses |
+| "Google sign-in for refresh is not set up" | One of the two variables is missing; Settings names which |
 
 ## The daily refresh on Vercel
 The code for this is in place and stays switched off until the Google setup in Option B exists.

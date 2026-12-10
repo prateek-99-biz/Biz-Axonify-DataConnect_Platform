@@ -13,6 +13,7 @@ import { Breadcrumbs, GlobalSearch, NotificationCentre, ProfileMenu, type Notifi
 import { FilterBar } from "@/components/filters/filter-bar";
 import { Badge } from "@/components/ui/primitives";
 import { RefreshButton } from "@/components/shell/refresh-button";
+import { refreshMode } from "@/server/google/oauth";
 import { StaleDataBanner } from "@/components/shell/stale-banner";
 import { ThemeToggle } from "@/components/shell/theme-toggle";
 import { SHELL_PERMISSIONS } from "@/components/shell/nav";
@@ -61,7 +62,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           {loaded.ok && loaded.ctx.source === "mock" && (
             <Badge tone="warn" className="shrink-0" title="All figures are synthetic development data">MOCK DATA</Badge>
           )}
-          {can(user.role, "sync:run") && <RefreshButton asOf={loaded.ok ? loaded.ctx.asOf : null} />}
+          {can(user.role, "sync:run") && <RefreshButton asOf={loaded.ok ? loaded.ctx.asOf : null} signIn={refreshMode() === "sign-in"} />}
           <Link href="/how-it-works" title="How this dashboard works" className="hidden shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium text-ink ring-1 ring-line transition-colors hover:bg-brand/15 sm:flex">
             <LifeBuoy className="h-4 w-4" aria-hidden /><span className="hidden lg:inline">Help</span><span className="sr-only lg:hidden">Help</span>
           </Link>

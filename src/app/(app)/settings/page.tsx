@@ -7,6 +7,7 @@ import { clearCache } from "@/server/cache";
 import { getEnv } from "@/server/env";
 import { siteUrl } from "@/server/site-url";
 import { federationState } from "@/server/google/federation";
+import { oauthState } from "@/server/google/oauth";
 import { supabaseConfigured } from "@/lib/supabase/server";
 import { supabaseAdmin, supabaseAdminConfigured } from "@/lib/supabase/admin";
 import { logAuthError } from "@/server/auth/log";
@@ -158,13 +159,22 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const [sf, sample, sfRows] = await Promise.all([accountsSummary(), sampleCount(), listedAccounts()]);
 
   const google = federationState();
+  const oauth = oauthState();
   const scheduled = google.kind === "ready" && !!process.env.CRON_SECRET;
   const status = [
     { name: "Data Adapter", value: env.DATA_ADAPTER === "mock" ? "Mock (development only)" : "Synced summaries (Postgres)", ok: env.DATA_ADAPTER !== "mock" },
     { name: "Supabase Auth", value: supabaseConfigured() ? "Configured" : "Not configured", ok: supabaseConfigured() },
     { name: "User Invitations", value: supabaseAdminConfigured() ? "Configured" : "Needs SUPABASE_SERVICE_ROLE_KEY", ok: supabaseAdminConfigured() },
     { name: "BigQuery Project", value: process.env.BQ_PROJECT_ID || "Not configured", ok: !!process.env.BQ_PROJECT_ID },
-    { name: "Google Sign-In for Refresh", value: google.kind === "ready" ? "Keyless (Workload Identity Federation)" : google.kind === "partial" ? `Half configured, missing ${google.missing.join(", ")}` : "This machine's own Google sign-in", ok: google.kind !== "partial" },
+    {
+      name: "Google Sign-In for Refresh",
+      value: google.kind === "ready" ? "Keyless (Workload Identity Federation)"
+        : google.kind === "partial" ? `Half configured, missing ${google.missing.join(", ")}`
+        : oauth.kind === "ready" ? "Your own Google account, asked each time you press Refresh Data"
+        : oauth.kind === "partial" ? `Google sign-in half configured, missing ${oauth.missing.join(", ")}`
+        : "This machine's own Google sign-in",
+      ok: google.kind !== "partial" && oauth.kind !== "partial",
+    },
     { name: "Scheduled Daily Refresh on Vercel", value: scheduled ? "On (22:00 UTC)" : google.kind === "ready" ? "Needs CRON_SECRET" : "Off (needs the Google setup, see DATA_REFRESH.md)", ok: scheduled },
   ];
 
