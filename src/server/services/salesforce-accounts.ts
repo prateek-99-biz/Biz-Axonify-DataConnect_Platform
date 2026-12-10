@@ -56,14 +56,30 @@ export function salesforceOnlyClients(): Promise<ClientSummary[]> {
   }, SNAPSHOT_STALE_MS);
 }
 
+export interface ListedAccount {
+  id: string;
+  name: string;
+  salesforceOnly: boolean;
+  /** What is loaded for this client, or null when the import has never given it a row. */
+  account: SalesforceRow | null;
+  updatedAt: Date | null;
+}
+
+/** Every client (Axonify clients, then Salesforce-only accounts, each by name) with its loaded row. The CSV and the Settings view share it. */
+export async function listedAccounts(): Promise<ListedAccount[]> {
+  const [clients, stored] = await Promise.all([getAdapters().analytics.listClients(), db.salesforceAccount.findMany()]);
+  const byId = new Map(stored.map((s) => [s.clientId, s]));
+  const tenants = clients.status === "ok" ? clients.data.map((c) => ({ id: c.id, name: c.name })) : [...byId.keys()].filter((id) => !id.startsWith(SF_ONLY_PREFIX)).map((id) => ({ id, name: "" }));
+  const sfOnly = stored.filter((s) => s.clientId.startsWith(SF_ONLY_PREFIX)).map((s) => ({ id: s.clientId, name: s.clientName ?? "" })).sort((a, b) => a.name.localeCompare(b.name));
+  return [...tenants, ...sfOnly].map(({ id, name }) => {
+    const s = byId.get(id);
+    return { id, name, salesforceOnly: id.startsWith(SF_ONLY_PREFIX), account: s ? fromDb(s) : null, updatedAt: s?.updatedAt ?? null };
+  });
+}
+
 /** The template and the export are the same file: every client, then every Salesforce-only account, with whatever has been loaded filled in. */
 export async function accountsCsv(): Promise<string> {
-  const [clients, stored] = await Promise.all([getAdapters().analytics.listClients(), db.salesforceAccount.findMany()]);
-  const byId = new Map(stored.map((s) => [s.clientId, fromDb(s)]));
-  const tenants = clients.status === "ok" ? clients.data.map((c) => ({ id: c.id, name: c.name })) : [...byId.keys()].filter((id) => !id.startsWith(SF_ONLY_PREFIX)).map((id) => ({ id, name: "" }));
-  const sfOnly = [...byId.values()].filter((a) => a.clientId.startsWith(SF_ONLY_PREFIX)).map((a) => ({ id: a.clientId, name: a.clientName ?? "" })).sort((a, b) => a.name.localeCompare(b.name));
-  return toCsv([...tenants, ...sfOnly].map(({ id, name }) => {
-    const a = byId.get(id);
+  return toCsv((await listedAccounts()).map(({ id, name, account: a }) => {
     return {
       client_id: id, client_name: name, salesforce_account_id: a?.salesforceAccountId, industry: a?.industry, region: a?.region,
       csm_name: a?.csmName, csm_email: a?.csmEmail, licenses: a?.licenses, license_value: a?.licenseValue, currency: a?.currency,

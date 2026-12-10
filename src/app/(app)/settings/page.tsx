@@ -16,7 +16,8 @@ import { UserRowMenu } from "@/components/settings/user-row-menu";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { SaveWhenChanged } from "@/components/settings/save-when-changed";
 import { SalesforceImport } from "@/components/settings/salesforce-import";
-import { accountsSummary, importAccounts, loadSampleAccounts, removeSampleAccounts, sampleCount, type ImportResult } from "@/server/services/salesforce-accounts";
+import { SalesforceDataTable } from "@/components/settings/salesforce-data-table";
+import { accountsSummary, importAccounts, listedAccounts, loadSampleAccounts, removeSampleAccounts, sampleCount, type ImportResult } from "@/server/services/salesforce-accounts";
 import { cn } from "@/lib/utils";
 
 const MESSAGES: Record<string, string> = {
@@ -154,7 +155,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     revalidatePath("/", "layout");
   }
 
-  const [sf, sample] = await Promise.all([accountsSummary(), sampleCount()]);
+  const [sf, sample, sfRows] = await Promise.all([accountsSummary(), sampleCount(), listedAccounts()]);
 
   const google = federationState();
   const scheduled = google.kind === "ready" && !!process.env.CRON_SECRET;
@@ -198,6 +199,10 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             <Button variant={sample > 0 ? "outline" : "primary"}>{sample > 0 ? "Remove Sample Data" : "Load Sample Data"}</Button>
           </form>
         </div>
+      </Card>
+      <Card>
+        <CardHeader title="Salesforce Data" subtitle="What is loaded now for every client, read-only. To change it, download the CSV above, edit it and import it again" />
+        <SalesforceDataTable rows={sfRows} />
       </Card>
       <Card>
         <CardHeader title="User Management" subtitle="Add a person and they receive an email with a link to choose their password. Save on a row stores that person's role, client and active setting; the three dots hold Resend Link and Remove User" />
