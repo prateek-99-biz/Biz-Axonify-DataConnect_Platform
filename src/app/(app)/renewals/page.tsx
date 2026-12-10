@@ -4,7 +4,8 @@ import { can } from "@/server/auth/rbac";
 import { loadContext, type SearchParams } from "@/server/services/context";
 import { buildPortfolio } from "@/server/services/portfolio";
 import { buildRenewals, renewalValueByCurrency } from "@/server/services/accounts";
-import { sampleCount } from "@/server/services/salesforce-accounts";
+import { salesforceOnlyClients, sampleCount } from "@/server/services/salesforce-accounts";
+import { SalesforceOnlyBadge } from "@/components/internal/salesforce-only";
 import { periodKey } from "@/server/metrics/period";
 import { Badge, Card, CardHeader, EmptyState, SourceUnavailable } from "@/components/ui/primitives";
 import { KpiStrip } from "@/components/ui/kpi";
@@ -30,15 +31,17 @@ export default async function RenewalsPage({ searchParams }: { searchParams: Pro
   const { ctx } = loaded;
   const period = periodKey(ctx.filters.period);
   const isAdmin = can(user.role, "settings:manage");
-  const sample = await sampleCount();
+  const [sample, sfOnly] = await Promise.all([sampleCount(), salesforceOnlyClients()]);
   const today = new Date().toISOString().slice(0, 10);
 
   const wanted = Array.isArray(sp.window) ? sp.window[0] : sp.window;
   const win = WINDOWS.find((w) => w.key === wanted) ?? WINDOWS[2];
 
   const view = buildPortfolio(ctx.clients, ctx.rows, { ...ctx.filters, client: null, industry: null });
-  const everything = buildRenewals(ctx.clients, view.clients, today, null);
-  const rows = buildRenewals(ctx.clients, view.clients, today, win.days);
+  // Salesforce-only accounts renew too: they are listed, labelled, with no health of their own.
+  const accounts = [...ctx.clients, ...sfOnly];
+  const everything = buildRenewals(accounts, view.clients, today, null);
+  const rows = buildRenewals(accounts, view.clients, today, win.days);
   const struggling = rows.filter((r) => r.risk === "critical" || r.risk === "at_risk");
 
   const header = (
@@ -68,8 +71,8 @@ export default async function RenewalsPage({ searchParams }: { searchParams: Pro
       renewal: { v: r.date, node: <span className="whitespace-nowrap tabular-nums">{r.date} <span className="text-xs text-slate-500">(in {r.days} day{r.days === 1 ? "" : "s"})</span></span> },
       value: { v: r.value, node: r.value == null ? "—" : <span className="whitespace-nowrap">{money(r.currency, r.value)}</span> },
       licences: { v: r.licenses, node: r.licenses == null ? "—" : fmtNumber(r.licenses) },
-      health: { v: r.health, node: fmtHealth(r.health) },
-      risk: { v: riskLabel(r.risk), node: <RiskBadge risk={r.risk} /> },
+      health: { v: r.health, node: r.salesforceOnly ? "—" : fmtHealth(r.health) },
+      risk: r.salesforceOnly ? { v: "Salesforce Only", node: <SalesforceOnlyBadge /> } : { v: riskLabel(r.risk), node: <RiskBadge risk={r.risk} /> },
     },
   }));
 

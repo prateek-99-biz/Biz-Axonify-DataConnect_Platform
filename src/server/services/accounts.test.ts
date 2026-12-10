@@ -19,7 +19,7 @@ const row = (clientId: string, period: string, participation: number, knowledge:
 
 const card = (over: Partial<AccountCard> = {}): AccountCard => ({
   clientId: "1", name: "A", risk: "healthy", health: 80, healthDeltaPts: 0, participation: 0.8, participationDeltaPts: 0, declining: false, knowledge: 0.8, users: 100, spark: [],
-  renewalDate: null, renewalDays: null, openTasks: 0, overdueTasks: 0, nextTaskDue: null, daysSinceNote: 5, noData: false, dataCheck: false, ...over,
+  renewalDate: null, renewalDays: null, openTasks: 0, overdueTasks: 0, nextTaskDue: null, daysSinceNote: 5, noData: false, salesforceOnly: false, dataCheck: false, ...over,
 });
 
 describe("who a signed-in person is", () => {
@@ -131,4 +131,24 @@ describe("renewals", () => {
     expect(renewalValueByCurrency(rows)).toEqual([{ currency: "AED", total: 8500 }, { currency: "USD", total: 12000 }]);
   });
   it("has a neutral signal for an account with no tasks or notes", () => expect(NO_SIGNAL).toEqual({ openTasks: 0, overdueTasks: 0, nextDue: null, lastNoteAt: null }));
+});
+
+describe("Salesforce-only accounts", () => {
+  const sf = client("SF-ALMARAI", { name: "Almarai", axonifyTenantId: null, salesforceOnly: true, ...withRenewal("2026-12-01", 50000) });
+  const rows = [row("1", "2026-Q3", 0.8, 0.9), row("1", "2026-Q4", 0.8, 0.9)];
+
+  it("show as labelled cards with no usage, after the accounts that have data, and still count their renewal", () => {
+    const cards = buildAccountCards([client("1"), sf], rows, Q4, new Map<string, AccountSignal>(), TODAY);
+    expect(cards.map((c) => c.clientId)).toEqual(["1", "SF-ALMARAI"]);
+    expect(cards[1]).toMatchObject({ salesforceOnly: true, noData: true, risk: "unknown", health: null, renewalDays: 29 });
+    expect(cards[0].salesforceOnly).toBe(false);
+    expect(bookSummary(cards)).toMatchObject({ accounts: 2, needAttention: 0, renewing90: 1 });
+    expect(weekAgenda(cards, TODAY).map((a) => a.key)).toContain("SF-ALMARAI:renewal");
+  });
+
+  it("are in renewals, flagged, with no health of their own", () => {
+    const view = buildPortfolio([client("1")], rows, { client: null, industry: null, period: Q4 });
+    const r = buildRenewals([client("1"), sf], view.clients, TODAY, null);
+    expect(r).toEqual([expect.objectContaining({ clientId: "SF-ALMARAI", salesforceOnly: true, risk: "unknown", health: null, value: 50000 })]);
+  });
 });

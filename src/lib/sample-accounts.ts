@@ -43,7 +43,7 @@ export function buildSampleAccounts(clients: { id: string; name: string; users?:
     const perLicence = 12 + (i % 5) * 1.5;
     const renewalDate = addDays(today, RENEWAL_IN_DAYS[(i * 5) % RENEWAL_IN_DAYS.length]);
     return {
-      clientId: c.id,
+      clientId: c.id, clientName: null,
       salesforceAccountId: `${SAMPLE_PREFIX}${String(i + 1).padStart(3, "0")}`,
       industry: industryFor(c.name, i),
       region: REGIONS[i % REGIONS.length],

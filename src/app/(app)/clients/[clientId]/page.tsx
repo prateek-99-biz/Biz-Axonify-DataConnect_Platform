@@ -20,6 +20,11 @@ import { CompareBars, TrendChart } from "@/components/charts/charts";
 import { DataTable, type TableRow } from "@/components/tables/data-table";
 import { TeamTree } from "@/components/tables/team-tree";
 import { NotesTasks } from "@/components/tables/notes-tasks";
+import { SalesforceOnlyBadge, SalesforceOnlyNotice } from "@/components/internal/salesforce-only";
+import { salesforceOnlyClients } from "@/server/services/salesforce-accounts";
+import { isSalesforceOnlyId } from "@/lib/salesforce-only";
+import type { ClientSummary } from "@/server/data/ports";
+import type { SessionUser } from "@/server/auth";
 import { cn, fmtNumber, fmtPct, fmtHealth } from "@/lib/utils";
 import { humanize, lifecycleLabel } from "@/lib/labels";
 
@@ -37,6 +42,11 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   const loaded = await loadContext(sp);
   if (!loaded.ok) return <SourceUnavailable reason={loaded.reason} />;
   const { ctx } = loaded;
+  if (isSalesforceOnlyId(clientId)) {
+    const account = (await salesforceOnlyClients()).find((c) => c.id === clientId);
+    if (!account) notFound();
+    return <SalesforceOnlyClient client={account} user={user} sp={sp} period={periodKey(ctx.filters.period)} />;
+  }
   const client = ctx.clients.find((c) => c.id === clientId);
   if (!client) notFound();
 
@@ -203,4 +213,68 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   // Only this client's own Salesforce row matters here, so the note goes once its real row is imported.
   const sampleNote = <SampleNotice count={isSampleId(client.salesforceAccountId) ? 1 : 0} canRemove={can(user.role, "settings:manage")} />;
   return <div className="space-y-4">{header}{sampleNote}{tabs}{body}</div>;
+}
+
+const SF_TABS = [["commercial", "Contract & Renewals"], ["activity", "Notes & Tasks"]] as const;
+
+/**
+ * A Salesforce-only account (ID starting SF-) has contract data and nothing from Axonify, so its page has only the two
+ * tabs that need no usage: the contract, and notes and tasks.
+ */
+async function SalesforceOnlyClient({ client, user, sp, period }: { client: ClientSummary; user: SessionUser; sp: SearchParams; period: string }) {
+  const tab = SF_TABS.find(([k]) => k === (Array.isArray(sp.tab) ? sp.tab[0] : sp.tab))?.[0] ?? "commercial";
+  const qs = (t: string) => `/clients/${client.id}?${new URLSearchParams({ period, tab: t }).toString()}`;
+  const c = client.commercial;
+  const today = new Date().toISOString().slice(0, 10);
+  const days = c?.renewalDate ? Math.round((Date.parse(`${c.renewalDate}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000) : null;
+  const field = (label: string, value: React.ReactNode) => <div><dt className="text-xs text-slate-500">{label}</dt><dd>{value ?? "—"}</dd></div>;
+
+  let body: React.ReactNode;
+  if (tab === "commercial") {
+    body = !can(user.role, "commercial:read") ? <SourceUnavailable reason="Your role does not include commercial information." /> : (
+      <Card><CardHeader title="Contract" subtitle="From the Salesforce account file loaded in Settings" />
+        <dl className="grid gap-3 p-4 text-sm sm:grid-cols-3">
+          {field("Start", c?.contractStart)}
+          {field("Renewal", c?.renewalDate ? `${c.renewalDate}${days != null && days >= 0 ? ` (in ${days} day${days === 1 ? "" : "s"})` : days != null ? " (passed)" : ""}` : null)}
+          {field("Annual Value", c?.licenseValue == null ? null : `${c.currency} ${fmtNumber(c.licenseValue)}`)}
+          {field("Licences", c?.licenses == null ? null : fmtNumber(c.licenses))}
+          {field("Region", c?.region)}
+          {field("CSM", client.csmName || null)}
+        </dl></Card>
+    );
+  } else {
+    const [notes, tasks] = await Promise.all([
+      db.note.findMany({ where: { clientId: client.id }, orderBy: { createdAt: "desc" }, take: 50, include: { author: true } }),
+      db.task.findMany({ where: { clientId: client.id }, orderBy: [{ status: "asc" }, { dueDate: "asc" }], take: 50, include: { owner: true } }),
+    ]);
+    body = (
+      <NotesTasks clientId={client.id} canWrite={can(user.role, "clients:tasks:write")}
+        notes={notes.map((n) => ({ id: n.id, body: n.body, author: n.author.name ?? n.author.email, createdAt: n.createdAt.toISOString() }))}
+        tasks={tasks.map((t) => ({ id: t.id, title: t.title, detail: t.detail, priority: t.priority, status: t.status, dueDate: t.dueDate?.toISOString() ?? null, owner: t.owner?.name ?? t.owner?.email ?? null }))} />
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">{client.name}</h1>
+          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+            {client.industry !== "Unknown" && <Badge>{client.industry}</Badge>}{client.csmName && <span>CSM: {client.csmName}</span>}
+            <span>Client ID: {client.id}</span>
+            {client.salesforceAccountId && <span>Salesforce account: {client.salesforceAccountId}</span>}
+          </div>
+        </div>
+        <SalesforceOnlyBadge />
+      </div>
+      <SalesforceOnlyNotice />
+      <nav aria-label="Client sections" className="glass inline-flex max-w-full flex-wrap gap-1 !rounded-2xl p-1">
+        {SF_TABS.map(([k, label]) => (
+          <Link key={k} href={qs(k)} aria-current={tab === k ? "page" : undefined}
+            className={cn("whitespace-nowrap rounded-full px-4 py-1.5 text-sm transition-all", tab === k ? "bg-brand font-semibold text-navy shadow-[0_6px_18px_-8px_rgb(var(--brand)/0.9)]" : "text-slate-600 hover:bg-slate-100 hover:text-ink")}>{label}</Link>
+        ))}
+      </nav>
+      {body}
+    </div>
+  );
 }

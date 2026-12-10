@@ -184,6 +184,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         </p>
         <p className="px-4 pt-2 text-[11px] text-slate-500">
           Columns: client_id (the Axonify tenant ID, never change it), client_name (for reference), salesforce_account_id, industry, region, csm_name, csm_email, licenses, license_value (annual), currency (USD, AED…), contract_start and renewal_date (YYYY-MM-DD).
+          A client with no Axonify data on the platform can be added as a Salesforce-only account: give it a client_id starting SF- (such as SF-ALMARAI) and a client_name. It shows on the contract pages, labelled Salesforce Only, and never in health or usage figures.
         </p>
         <SalesforceImport action={importSalesforce} />
         <div className="border-t hairline px-4 py-3">

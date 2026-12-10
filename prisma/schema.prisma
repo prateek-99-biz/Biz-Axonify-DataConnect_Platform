@@ -69,9 +69,12 @@ model ClientMapping {
 }
 
 /// Static Salesforce account data, loaded from a CSV in Settings until the live Salesforce link exists.
-/// Keyed by the Axonify tenant ID (the client ID shown in the Clients list) and kept apart from the Sync* tables, which every sync rewrites.
+/// Keyed by the Axonify tenant ID (the client ID shown in the Clients list), or for a Salesforce-only account by an ID starting SF-.
+/// Kept apart from the Sync* tables, which every sync rewrites.
 model SalesforceAccount {
   clientId            String    @id
+  /// Only for Salesforce-only accounts (clientId starting SF-), which have no Axonify name. Null for Axonify clients.
+  clientName          String?
   salesforceAccountId String?   @unique
   industry            String?
   region              String?

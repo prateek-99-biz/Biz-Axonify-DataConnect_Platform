@@ -67,6 +67,8 @@ Every Insights page opens with **In Plain Words**: the main points as sentences.
 
 **Load Salesforce data (admin).** Settings, Salesforce Accounts: Import a CSV (format in [salesforce-data-request.md](salesforce-data-request.md)); Download CSV gives the current table. This feeds CSM names, renewals, licences and industry.
 
+**Salesforce-only accounts.** A client under contract with no Axonify usage data on the platform (in December 2026: AKI, Almarai and Emirates NBD) is added to the same CSV with a client_id starting SF- (`SF-AKI`, `SF-ALMARAI`, `SF-ENBD`) and a client_name; the name alone creates it. It appears on Clients, Client 360 (contract, notes and tasks only), Renewals, My Accounts, Internal Home, CSM Portfolio and search, labelled **Salesforce Only**, and never in health, Needs Attention, portfolio figures, rankings or usage alerts. A data refresh never removes it.
+
 **Sample data.** Settings, Sample Data: Load Sample Data fills the CSM pages with clearly marked fake accounts for demos; **Remove Sample Data** deletes only those rows. Sample rows are labelled on screen. Remove them once real Salesforce data is imported.
 
 ## When something looks wrong

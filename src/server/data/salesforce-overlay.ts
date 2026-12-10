@@ -3,6 +3,8 @@ import type { ClientSummary } from "./ports";
 /** A stored Salesforce account row, with dates as YYYY-MM-DD and numbers as plain numbers. */
 export interface SalesforceRow {
   clientId: string;
+  /** Only Salesforce-only accounts (clientId starting SF-) carry a name; Axonify clients take theirs from Axonify. */
+  clientName?: string | null;
   salesforceAccountId: string | null;
   industry: string | null;
   region: string | null;

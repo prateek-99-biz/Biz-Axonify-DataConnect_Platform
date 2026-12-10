@@ -2,14 +2,16 @@ import "server-only";
 import { db } from "@/server/db";
 import { cached, clearCache, SNAPSHOT_STALE_MS, SNAPSHOT_TTL_MS } from "@/server/cache";
 import { getAdapters } from "@/server/data";
-import { fromDb } from "@/server/data/salesforce-overlay";
+import { fromDb, type SalesforceRow } from "@/server/data/salesforce-overlay";
+import type { ClientSummary } from "@/server/data/ports";
 import { parseAccounts, toCsv, type AccountInput } from "@/lib/salesforce-accounts";
 import { buildSampleAccounts, isSampleId, SAMPLE_PREFIX } from "@/lib/sample-accounts";
+import { SF_ONLY_PREFIX } from "@/lib/salesforce-only";
 
 export interface ImportResult { imported: number; blank: number; errors: string[] }
 
 const toData = (r: AccountInput) => ({
-  salesforceAccountId: r.salesforceAccountId, industry: r.industry, region: r.region, csmName: r.csmName, csmEmail: r.csmEmail,
+  clientName: r.clientName, salesforceAccountId: r.salesforceAccountId, industry: r.industry, region: r.region, csmName: r.csmName, csmEmail: r.csmEmail,
   licenses: r.licenses, licenseValue: r.licenseValue, currency: r.currency,
   contractStart: r.contractStart ? new Date(`${r.contractStart}T00:00:00Z`) : null,
   renewalDate: r.renewalDate ? new Date(`${r.renewalDate}T00:00:00Z`) : null,
@@ -30,12 +32,37 @@ export async function importAccounts(text: string): Promise<ImportResult> {
   return { imported, blank: parsed.blank, errors };
 }
 
-/** The template and the export are the same file: every client, with whatever has been loaded for it filled in. */
+/** A Salesforce-only row as a client: contract data, no Axonify tenant, flagged so pages can label it and leave it out of usage. */
+export function toSalesforceOnlyClient(a: SalesforceRow): ClientSummary {
+  return {
+    id: a.clientId, name: a.clientName || a.clientId, industry: a.industry || "Unknown", csmEmail: a.csmEmail ?? "", csmName: a.csmName ?? "",
+    axonifyTenantId: null, salesforceAccountId: a.salesforceAccountId, salesforceOnly: true,
+    commercial: { licenses: a.licenses, licenseValue: a.licenseValue, currency: a.currency, region: a.region, contractStart: a.contractStart, renewalDate: a.renewalDate },
+  };
+}
+
+/**
+ * Every Salesforce-only account, by name. Kept out of the analytics client list on purpose: only the commercial pages
+ * (Clients, Client 360, Renewals, My Accounts, Internal Home, CSM Portfolio, search) call this and add them.
+ */
+export function salesforceOnlyClients(): Promise<ClientSummary[]> {
+  return cached("snap:sfonly", SNAPSHOT_TTL_MS, async () => {
+    try {
+      const rows = await db.salesforceAccount.findMany({ where: { clientId: { startsWith: SF_ONLY_PREFIX } } });
+      return rows.map((r) => toSalesforceOnlyClient(fromDb(r))).sort((a, b) => a.name.localeCompare(b.name));
+    } catch {
+      return []; // No database (mock mode) or the column is not migrated yet: no Salesforce-only accounts.
+    }
+  }, SNAPSHOT_STALE_MS);
+}
+
+/** The template and the export are the same file: every client, then every Salesforce-only account, with whatever has been loaded filled in. */
 export async function accountsCsv(): Promise<string> {
   const [clients, stored] = await Promise.all([getAdapters().analytics.listClients(), db.salesforceAccount.findMany()]);
   const byId = new Map(stored.map((s) => [s.clientId, fromDb(s)]));
-  const names = clients.status === "ok" ? clients.data.map((c) => ({ id: c.id, name: c.name })) : [...byId.keys()].map((id) => ({ id, name: "" }));
-  return toCsv(names.map(({ id, name }) => {
+  const tenants = clients.status === "ok" ? clients.data.map((c) => ({ id: c.id, name: c.name })) : [...byId.keys()].filter((id) => !id.startsWith(SF_ONLY_PREFIX)).map((id) => ({ id, name: "" }));
+  const sfOnly = [...byId.values()].filter((a) => a.clientId.startsWith(SF_ONLY_PREFIX)).map((a) => ({ id: a.clientId, name: a.clientName ?? "" })).sort((a, b) => a.name.localeCompare(b.name));
+  return toCsv([...tenants, ...sfOnly].map(({ id, name }) => {
     const a = byId.get(id);
     return {
       client_id: id, client_name: name, salesforce_account_id: a?.salesforceAccountId, industry: a?.industry, region: a?.region,

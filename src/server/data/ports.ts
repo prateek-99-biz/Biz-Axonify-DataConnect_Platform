@@ -31,6 +31,11 @@ export interface ClientSummary {
   salesforceAccountId: string | null;
   /** Present once the client's row has been loaded from the Salesforce CSV. */
   commercial?: ClientCommercial | null;
+  /**
+   * A Salesforce-only account (ID starting SF-): contract data, no Axonify usage. Never part of the analytics client
+   * list; the commercial pages add these accounts themselves, so no usage score can include them.
+   */
+  salesforceOnly?: boolean;
 }
 
 /** One row per client per calendar quarter (target shape of the reporting table). */

@@ -1,6 +1,10 @@
 import { emailProblem } from "./account-input";
+import { isSalesforceOnlyId, normalizeClientId, validSalesforceOnlyId } from "./salesforce-only";
 
-/** The CSV an admin loads in Settings. One row per client; `client_id` is the Axonify tenant ID shown in the Clients list. */
+/**
+ * The CSV an admin loads in Settings. One row per client; `client_id` is the Axonify tenant ID shown in the Clients list,
+ * or for a Salesforce-only account an ID starting SF- (SF-ALMARAI), which the file itself creates.
+ */
 export const COLUMNS = [
   "client_id", "client_name", "salesforce_account_id", "industry", "region", "csm_name", "csm_email",
   "licenses", "license_value", "currency", "contract_start", "renewal_date",
@@ -8,6 +12,8 @@ export const COLUMNS = [
 
 export interface AccountInput {
   clientId: string;
+  /** Kept only for Salesforce-only accounts, which have no Axonify name; null for Axonify clients. */
+  clientName: string | null;
   salesforceAccountId: string | null;
   industry: string | null;
   region: string | null;
@@ -51,7 +57,8 @@ const isoDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Da
 
 /**
  * Checks every row and keeps the valid ones. A row with only an ID and name (the downloaded template before it is filled in)
- * counts as blank and is skipped. Problems name the row, using the sheet's own numbering (the header is row 1).
+ * counts as blank and is skipped, except for a Salesforce-only account (ID starting SF-), where the name alone creates it.
+ * Problems name the row, using the sheet's own numbering (the header is row 1).
  */
 export function parseAccounts(text: string, knownClientIds?: ReadonlySet<string>): ParsedAccounts {
   const table = parseCsv(text);
@@ -69,14 +76,22 @@ export function parseAccounts(text: string, knownClientIds?: ReadonlySet<string>
   table.slice(1).forEach((cells, i) => {
     const n = i + 2;
     const get = (name: string) => (at(name) < 0 ? "" : (cells[at(name)] ?? "").trim());
-    const clientId = get("client_id");
+    const clientId = normalizeClientId(get("client_id"));
+    const sfOnly = isSalesforceOnlyId(clientId);
+    const clientName = get("client_name");
     const filled = COLUMNS.filter((c) => c !== "client_id" && c !== "client_name" && get(c) !== "");
     if (!clientId) { out.errors.push(`Row ${n}: client_id is empty.`); return; }
-    if (filled.length === 0) { out.blank++; return; }
+    if (filled.length === 0 && !(sfOnly && clientName)) { out.blank++; return; }
 
     const problems: string[] = [];
     if (seen.has(clientId)) problems.push(`client_id ${clientId} appears more than once`);
-    if (knownClientIds && !knownClientIds.has(clientId)) problems.push(`client_id ${clientId} is not in the client list`);
+    if (sfOnly) {
+      if (!validSalesforceOnlyId(clientId)) problems.push(`client_id ${clientId} is not a valid Salesforce-only ID: use SF- followed by capital letters, digits or hyphens, such as SF-ALMARAI`);
+      if (!clientName) problems.push(`client_name is needed for a Salesforce-only account (${clientId})`);
+      else if (clientName.length > 100) problems.push("client_name must be 100 characters or fewer");
+    } else if (knownClientIds && !knownClientIds.has(clientId)) {
+      problems.push(`client_id ${clientId} is not in the client list (download a fresh template from Settings; for an account with no Axonify data, use an ID starting SF-)`);
+    }
     const sf = get("salesforce_account_id");
     if (sf && seenSf.has(sf)) problems.push(`salesforce_account_id ${sf} is used by more than one row`);
     const email = get("csm_email").toLowerCase();
@@ -107,7 +122,7 @@ export function parseAccounts(text: string, knownClientIds?: ReadonlySet<string>
     if (sf) seenSf.add(sf);
     if (problems.length) { out.errors.push(`Row ${n}: ${problems.join("; ")}.`); return; }
     out.rows.push({
-      clientId, salesforceAccountId: sf || null, industry: get("industry") || null, region: get("region") || null,
+      clientId, clientName: sfOnly ? clientName : null, salesforceAccountId: sf || null, industry: get("industry") || null, region: get("region") || null,
       csmName: get("csm_name") || null, csmEmail: email || null, licenses, licenseValue, currency, contractStart, renewalDate,
     });
   });

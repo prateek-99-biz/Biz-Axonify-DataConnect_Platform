@@ -5,7 +5,8 @@ import { loadContext, type SearchParams } from "@/server/services/context";
 import { buildPortfolio } from "@/server/services/portfolio";
 import { accountSignals } from "@/server/services/account-signals";
 import { bookSummary, buildAccountCards, csmKey, csmKeyForEmail, weekAgenda, type AccountCard } from "@/server/services/accounts";
-import { sampleCount } from "@/server/services/salesforce-accounts";
+import { salesforceOnlyClients, sampleCount } from "@/server/services/salesforce-accounts";
+import { SalesforceOnlyBadge } from "@/components/internal/salesforce-only";
 import { periodKey, periodLabel } from "@/server/metrics/period";
 import { Badge, Button, Card, CardHeader, EmptyState, Select, SourceUnavailable } from "@/components/ui/primitives";
 import { KpiStrip } from "@/components/ui/kpi";
@@ -26,7 +27,7 @@ function AccountCardView({ c, period }: { c: AccountCard; period: string }) {
       <Card className="h-full p-5 transition-all duration-300 group-hover:-translate-y-0.5 group-hover:shadow-lift">
         <div className="flex items-start justify-between gap-3">
           <p className="min-w-0 truncate text-lg font-semibold group-hover:text-brand-ink">{c.name}</p>
-          {c.noData ? <Badge>No Data This Quarter</Badge> : (
+          {c.salesforceOnly ? <SalesforceOnlyBadge /> : c.noData ? <Badge>No Data This Quarter</Badge> : (
             <span className="flex shrink-0 items-center gap-2"><RiskBadge risk={c.risk} /><span className="text-2xl font-semibold tabular-nums">{fmtHealth(c.health)}</span></span>
           )}
         </div>
@@ -70,11 +71,13 @@ export default async function MyAccountsPage({ searchParams }: { searchParams: P
   const { ctx } = loaded;
   const period = periodKey(ctx.filters.period);
   const isAdmin = can(user.role, "settings:manage");
-  const sample = await sampleCount();
+  const [sample, sfOnly] = await Promise.all([sampleCount(), salesforceOnlyClients()]);
+  // A CSM's book includes their Salesforce-only accounts; they show as labelled cards with no usage.
+  const accounts = [...ctx.clients, ...sfOnly];
 
   // Every CSM that has accounts, by name.
   const books = new Map<string, { key: string; name: string; count: number }>();
-  for (const c of ctx.clients) {
+  for (const c of accounts) {
     const key = csmKey(c);
     if (key === "") continue;
     const b = books.get(key) ?? { key, name: c.csmName || key, count: 0 };
@@ -98,12 +101,12 @@ export default async function MyAccountsPage({ searchParams }: { searchParams: P
     );
   }
 
-  const mine = csmKeyForEmail(user.email, ctx.clients);
+  const mine = csmKeyForEmail(user.email, accounts);
   const wanted = one(sp.csm);
   const selected = list.find((b) => b.key === wanted)?.key ?? mine ?? list[0].key;
   const isMine = selected === mine;
   const who = list.find((b) => b.key === selected)!;
-  const book = ctx.clients.filter((c) => csmKey(c) === selected);
+  const book = accounts.filter((c) => csmKey(c) === selected);
 
   const today = new Date().toISOString().slice(0, 10);
   const signals = await accountSignals(book.map((c) => c.id), today);

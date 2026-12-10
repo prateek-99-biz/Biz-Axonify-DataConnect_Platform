@@ -41,6 +41,8 @@ export interface AccountCard {
   nextTaskDue: string | null;
   daysSinceNote: number | null;
   noData: boolean;
+  /** A Salesforce-only account: contract data, no Axonify usage. Always `noData` too. */
+  salesforceOnly: boolean;
   /** Active users are so few against registered that the source should be checked before acting. */
   dataCheck: boolean;
 }
@@ -66,7 +68,7 @@ export function buildAccountCards(clients: ClientSummary[], rows: ClientPeriodRo
     const renewalDate = c.commercial?.renewalDate ?? null;
     const days = renewalDate ? daysUntil(renewalDate, today) : null;
     return {
-      clientId: c.id, name: c.name, renewalDate, renewalDays: days != null && days >= 0 ? days : null,
+      clientId: c.id, name: c.name, renewalDate, renewalDays: days != null && days >= 0 ? days : null, salesforceOnly: !!c.salesforceOnly,
       openTasks: s.openTasks, overdueTasks: s.overdueTasks, nextTaskDue: s.nextDue, daysSinceNote: daysSince(s.lastNoteAt, today), spark: sparkFor(c.id),
     };
   };
@@ -153,7 +155,11 @@ export function buildWatchlist(views: ClientRowView[], rows: ClientPeriodRow[], 
     .sort((a, b) => (a.changePts ?? 0) - (b.changePts ?? 0));
 }
 
-export interface RenewalRow { clientId: string; name: string; csm: string; date: string; days: number; value: number | null; currency: string; licenses: number | null; risk: RiskLevel; health: number | null }
+export interface RenewalRow {
+  clientId: string; name: string; csm: string; date: string; days: number; value: number | null; currency: string; licenses: number | null; risk: RiskLevel; health: number | null;
+  /** A Salesforce-only account: no health or risk exists for it, so pages label it instead of showing Unknown. */
+  salesforceOnly: boolean;
+}
 
 /** Renewals from today on, soonest first, optionally only those within `windowDays`. */
 export function buildRenewals(clients: ClientSummary[], views: ClientRowView[], today: string, windowDays: number | null): RenewalRow[] {
@@ -165,7 +171,7 @@ export function buildRenewals(clients: ClientSummary[], views: ClientRowView[], 
       const v = byId.get(c.id);
       return {
         clientId: c.id, name: c.name, csm: c.csmName || "Unassigned", date, days: daysUntil(date, today), value: c.commercial!.licenseValue, currency: c.commercial!.currency,
-        licenses: c.commercial!.licenses, risk: (v?.risk ?? "unknown") as RiskLevel, health: v?.current.healthScore ?? null,
+        licenses: c.commercial!.licenses, risk: (v?.risk ?? "unknown") as RiskLevel, health: v?.current.healthScore ?? null, salesforceOnly: !!c.salesforceOnly,
       };
     })
     .filter((r) => r.days >= 0 && (windowDays == null || r.days <= windowDays))

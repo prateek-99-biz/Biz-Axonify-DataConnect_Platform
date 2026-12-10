@@ -3,9 +3,11 @@ import { requirePagePermission } from "@/server/auth/guard";
 import { can } from "@/server/auth/rbac";
 import { loadContext, type SearchParams } from "@/server/services/context";
 import { buildPortfolio } from "@/server/services/portfolio";
+import { salesforceOnlyClients } from "@/server/services/salesforce-accounts";
 import { periodKey, periodLabel } from "@/server/metrics/period";
 import { Badge, Card, CardHeader, EmptyState, SourceUnavailable } from "@/components/ui/primitives";
 import { RiskBadge } from "@/components/ui/risk-badge";
+import { SalesforceOnlyBadge } from "@/components/internal/salesforce-only";
 import { DataTable, type TableRow } from "@/components/tables/data-table";
 import { fmtNumber, fmtPct, fmtHealth } from "@/lib/utils";
 import { riskLabel } from "@/lib/labels";
@@ -17,14 +19,16 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
   const { ctx } = loaded;
   const view = buildPortfolio(ctx.clients, ctx.rows, ctx.filters);
   const p = periodKey(ctx.filters.period);
+  // Salesforce-only accounts follow the industry filter; picking one Axonify client shows only that client.
+  const sfOnly = ctx.filters.client ? [] : (await salesforceOnlyClients()).filter((c) => !ctx.filters.industry || c.industry === ctx.filters.industry);
 
   // One notice beats the same badge on every row, and a column that reads "Unknown" throughout adds nothing.
-  const everyone = [...view.clients.map((c) => c.client), ...view.noDataClients];
+  const everyone = [...view.clients.map((c) => c.client), ...view.noDataClients, ...sfOnly];
   const noneMapped = everyone.length > 0 && everyone.every((c) => !c.salesforceAccountId);
   const showIndustry = everyone.some((c) => c.industry !== "Unknown");
   const showCsm = everyone.some((c) => c.csmName);
 
-  const rows: TableRow[] = view.clients.length + view.noDataClients.length === 0 ? [] : [
+  const rows: TableRow[] = everyone.length === 0 ? [] : [
     ...view.clients.map((c) => ({
       id: c.client.id,
       href: `/clients/${c.client.id}?period=${p}`,
@@ -45,6 +49,14 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
         mapped: { v: c.salesforceAccountId ? "Mapped" : "No Salesforce account", node: c.salesforceAccountId ? <Badge tone="good">Mapped</Badge> : <Badge tone="warn">No Salesforce account</Badge> },
       },
     })),
+    ...sfOnly.map((c) => ({
+      id: c.id, href: `/clients/${c.id}?period=${p}`,
+      cells: {
+        name: { v: c.name }, industry: { v: c.industry }, csm: { v: c.csmName }, users: { v: null }, engagement: { v: null }, health: { v: null },
+        risk: { v: "Salesforce Only", node: <SalesforceOnlyBadge /> },
+        mapped: { v: c.salesforceAccountId ? "Mapped" : "No Salesforce account", node: c.salesforceAccountId ? <Badge tone="good">Mapped</Badge> : <Badge tone="warn">No Salesforce account</Badge> },
+      },
+    })),
   ];
 
   return (
@@ -52,7 +64,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
       <div className="flex flex-wrap items-end justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Client Directory</h1>
-          <p className="text-sm text-slate-500">{rows.length} clients · metrics for {periodLabel(ctx.filters.period)}</p>
+          <p className="text-sm text-slate-500">{rows.length} clients{sfOnly.length ? ` (${sfOnly.length} Salesforce only, with no Axonify usage data)` : ""} · metrics for {periodLabel(ctx.filters.period)}</p>
         </div>
         <Link href={`/clients/compare?period=${p}`} className="text-sm underline">Compare Clients</Link>
       </div>

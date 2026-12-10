@@ -11,7 +11,14 @@ vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh() {}, push() {} }), usePathname: () => "/insights", useSearchParams: () => new URLSearchParams() }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
 vi.mock("@/server/auth/guard", () => ({ requirePagePermission: async () => ({ id: "u1", email: "csm.a@bizgroup.ae", role: "ADMIN" }) }));
-vi.mock("@/server/services/salesforce-accounts", () => ({ sampleCount: async () => 0 }));
+// One Salesforce-only account in Alex Carter's book, renewing in the next twelve months.
+vi.mock("@/server/services/salesforce-accounts", () => ({
+  sampleCount: async () => 0,
+  salesforceOnlyClients: async () => [{
+    id: "SF-ALMARAI", name: "Almarai", industry: "Food", csmEmail: "csm.a@bizgroup.ae", csmName: "Alex Carter", axonifyTenantId: null, salesforceAccountId: null, salesforceOnly: true,
+    commercial: { licenses: 900, licenseValue: 60000, currency: "USD", region: null, contractStart: null, renewalDate: new Date(Date.now() + 40 * 86_400_000).toISOString().slice(0, 10) },
+  }],
+}));
 vi.mock("@/server/services/alert-acks", () => ({ ackedAlertKeys: async () => [] }));
 vi.mock("@/server/services/account-signals", () => ({
   touchpoints: async (ids: string[]) => new Map(ids.slice(0, 3).map((id, i) => [id, { notes: i + 1, tasks: i }])),
@@ -64,7 +71,7 @@ describe("Insights pages render with mock data", { timeout: 60_000 }, () => {
 
   it("CSM Portfolio and Cost to Serve show books, renewals and contract value", async () => {
     const csm = await render(import("./csm/page"), period);
-    for (const text of ["CSM Portfolio", "Alex Carter", "CSM Performance", "Upcoming Renewals"]) expect(csm).toContain(text);
+    for (const text of ["CSM Portfolio", "Alex Carter", "CSM Performance", "Upcoming Renewals", "+ 1 Salesforce only", "Almarai", "Salesforce Only"]) expect(csm).toContain(text);
     const cost = await render(import("./cost/page"), period);
     for (const text of ["Cost to Serve", "Annual Contract Value", "Value at Risk", "Account Economics", "Licence Use", "What Is Not Here Yet"]) expect(cost).toContain(text);
   });

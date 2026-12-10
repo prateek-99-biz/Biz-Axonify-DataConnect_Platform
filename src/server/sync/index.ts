@@ -11,6 +11,7 @@ import { bqConfig, fetchDashboards } from "@/server/dashboard/bigquery/load";
 import type { DashboardData } from "@/server/dashboard/types";
 import { SECTION_NAMES, splitDashboard } from "@/server/dashboard/sections";
 import { carryKnowledge } from "./knowledge-history";
+import { idsToRemove } from "./removed-clients";
 import { featuresByQuarter } from "@/server/metrics/features";
 import type { ClientMonthRow } from "@/server/data/ports";
 
@@ -114,11 +115,22 @@ export async function runSync(triggeredBy: string): Promise<SyncOutcome> {
       await tx.syncClientPeriod.deleteMany();
       await tx.syncClient.deleteMany();
       await tx.syncClient.createMany({ data: clients.data });
-      // A tenant taken out of BQ_TENANT_IDS leaves the platform altogether: its stored dashboard and key mapping go too.
+      // A tenant taken out of BQ_TENANT_IDS leaves the platform altogether: its stored dashboard, key mapping and
+      // Salesforce row (CSM, licences, renewal) go too, so a removed client's CSM no longer appears anywhere.
       const keep = clients.data.map((c) => c.id);
       await tx.syncDashboardPart.deleteMany({ where: { clientId: { notIn: keep } } });
       await tx.syncDashboard.deleteMany({ where: { clientId: { notIn: keep } } });
-      await tx.clientMapping.deleteMany({ where: { id: { notIn: keep } } });
+      // Salesforce-only accounts (SF- IDs) are never Axonify tenants, so idsToRemove always leaves them and their mapping.
+      const mappings = await tx.clientMapping.findMany({ select: { id: true } });
+      const goneMappings = idsToRemove(mappings.map((m) => m.id), keep);
+      if (goneMappings.length) await tx.clientMapping.deleteMany({ where: { id: { in: goneMappings } } });
+      // Salesforce rows are typed in by people and no refresh can rebuild them, so they go only for tenants taken off the
+      // configured list, never for one that a query happened to leave out.
+      if (cfg && cfg.tenants.length > 0) {
+        const accounts = await tx.salesforceAccount.findMany({ select: { clientId: true } });
+        const goneAccounts = idsToRemove(accounts.map((a) => a.clientId), cfg.tenants.map(String));
+        if (goneAccounts.length) await tx.salesforceAccount.deleteMany({ where: { clientId: { in: goneAccounts } } });
+      }
       await tx.syncClientPeriod.createMany({ data: periodRows });
       if (months) {
         await tx.syncClientMonth.deleteMany();

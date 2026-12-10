@@ -6,7 +6,8 @@ import { loadInsights } from "@/server/services/insights-context";
 import { renewalRisk, type ClientInsight, type RenewalRisk } from "@/server/services/insights";
 import { buildRenewals, csmKey } from "@/server/services/accounts";
 import { touchpoints } from "@/server/services/account-signals";
-import { sampleCount } from "@/server/services/salesforce-accounts";
+import { salesforceOnlyClients, sampleCount } from "@/server/services/salesforce-accounts";
+import { SalesforceOnlyBadge } from "@/components/internal/salesforce-only";
 import { ratio } from "@/server/metrics/calculations";
 import { periodKey, periodLabel } from "@/server/metrics/period";
 import { Badge, Card, CardHeader, EmptyState, SourceUnavailable } from "@/components/ui/primitives";
@@ -30,6 +31,8 @@ interface Book {
   key: string; name: string; email: string; accounts: ClientInsight[];
   users: number; participation: number | null; knowledge: number | null; health: number | null; engagement: number | null; maxAdoption: number | null;
   healthy: number; atRisk: number; touches: number;
+  /** How many Salesforce-only accounts the CSM also has: counted here, never in the rates above. */
+  salesforceOnly: number;
 }
 
 export default async function CsmPortfolioPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
@@ -41,7 +44,7 @@ export default async function CsmPortfolioPage({ searchParams }: { searchParams:
   const label = periodLabel(ctx.filters.period);
   const today = new Date().toISOString().slice(0, 10);
   const isAdmin = can(user.role, "settings:manage");
-  const sample = await sampleCount();
+  const [sample, sfOnly] = await Promise.all([sampleCount(), salesforceOnlyClients()]);
 
   const assigned = insights.clients.filter((c) => csmKey(c.client) !== "");
   if (assigned.length === 0) {
@@ -70,6 +73,7 @@ export default async function CsmPortfolioPage({ searchParams }: { searchParams:
       engagement: ratio(sum((c) => c.usage.loggedInUsers), active), maxAdoption: ratio(sum((c) => c.usage.maxUsers), active),
       healthy: accounts.filter((c) => c.risk === "healthy").length, atRisk: accounts.filter((c) => c.risk === "at_risk" || c.risk === "critical").length,
       touches: sum((c) => (touches.get(c.client.id)?.notes ?? 0) + (touches.get(c.client.id)?.tasks ?? 0)),
+      salesforceOnly: sfOnly.filter((c) => csmKey(c) === key).length,
     };
   }).sort((a, b) => a.name.localeCompare(b.name));
 
@@ -78,7 +82,8 @@ export default async function CsmPortfolioPage({ searchParams }: { searchParams:
   const mostRisk = [...books].sort((a, b) => b.atRisk - a.atRisk)[0];
   const quiet = books.filter((b) => b.touches === 0);
 
-  const renewals = buildRenewals(ctx.clients, insights.portfolio.clients, today, 365);
+  // Salesforce-only accounts renew too, so they are in the renewals table, labelled; the books' rates stay usage-only.
+  const renewals = buildRenewals([...ctx.clients, ...sfOnly], insights.portfolio.clients, today, 365);
   const renewalRows: TableRow[] = renewals.map((r) => {
     const rr = renewalRisk(r.risk, r.days);
     return {
@@ -86,8 +91,8 @@ export default async function CsmPortfolioPage({ searchParams }: { searchParams:
       cells: {
         account: { v: r.name }, csm: { v: r.csm }, date: { v: r.date }, days: { v: r.days, node: `${r.days} days` },
         value: { v: r.value, node: r.value == null ? "—" : `${r.currency} ${fmtNumber(r.value)}` },
-        health: { v: riskLabel(r.risk), node: <RiskBadge risk={r.risk} /> },
-        risk: { v: rr, node: <Badge tone={RENEWAL_TONE[rr]}>{rr}</Badge> },
+        health: r.salesforceOnly ? { v: "Salesforce Only", node: <SalesforceOnlyBadge /> } : { v: riskLabel(r.risk), node: <RiskBadge risk={r.risk} /> },
+        risk: r.salesforceOnly ? { v: null, node: "—" } : { v: rr, node: <Badge tone={RENEWAL_TONE[rr]}>{rr}</Badge> },
       },
     };
   });
@@ -116,7 +121,7 @@ export default async function CsmPortfolioPage({ searchParams }: { searchParams:
               <span aria-hidden className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand/20 text-base font-semibold text-brand-ink">{initials(b.name)}</span>
               <div className="min-w-0">
                 <p className="truncate text-lg font-semibold">{b.name}</p>
-                <p className="text-xs text-slate-500">{b.accounts.length} account{b.accounts.length === 1 ? "" : "s"} · {fmtNumber(b.users)} registered users</p>
+                <p className="text-xs text-slate-500">{b.accounts.length} account{b.accounts.length === 1 ? "" : "s"}{b.salesforceOnly ? ` + ${b.salesforceOnly} Salesforce only` : ""} · {fmtNumber(b.users)} registered users</p>
               </div>
             </div>
             <div className="mt-4 grid grid-cols-2 gap-2">

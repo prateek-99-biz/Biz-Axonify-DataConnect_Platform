@@ -59,3 +59,37 @@ describe("toCsv", () => {
     expect(parseAccounts(text).rows[0]).toMatchObject({ clientId: "1", licenses: 10, renewalDate: "2026-01-31" });
   });
 });
+
+describe("Salesforce-only accounts (SF- IDs)", () => {
+  const known = new Set(["384"]);
+
+  it("creates one from a name alone, without it being in the client list, and stores the ID in capitals", () => {
+    const r = parseAccounts(`${HEADER}\nsf-almarai,Almarai,,,,,,,,,,\n`, known);
+    expect(r.errors).toEqual([]);
+    expect(r.blank).toBe(0);
+    expect(r.rows[0]).toMatchObject({ clientId: "SF-ALMARAI", clientName: "Almarai", salesforceAccountId: null });
+  });
+
+  it("reads a full row like any other client", () => {
+    const r = parseAccounts(`${HEADER}\nSF-ENBD,Emirates NBD,001Z,Banking,UAE,Claire D.,claire@bizgroup.ae,500,40000,AED,2026-01-01,2027-01-01\n`, known);
+    expect(r.errors).toEqual([]);
+    expect(r.rows[0]).toMatchObject({ clientId: "SF-ENBD", clientName: "Emirates NBD", licenses: 500, currency: "AED", renewalDate: "2027-01-01" });
+  });
+
+  it("needs a name, and an ID made of capitals, digits and hyphens", () => {
+    const r = parseAccounts(`${HEADER}\nSF-AKI,,,,,,,10,,,,\nSF-A KI,AKI,,,,,,,,,,\n`, known);
+    expect(r.rows).toEqual([]);
+    expect(r.errors[0]).toMatch(/^Row 2: .*client_name is needed/);
+    expect(r.errors[1]).toMatch(/^Row 3: .*not a valid Salesforce-only ID/);
+  });
+
+  it("keeps no name for an Axonify client, whose name comes from Axonify", () => {
+    const r = parseAccounts(`${HEADER}\n384,Adidas,001A,,,,,,,,,\n`, known);
+    expect(r.rows[0].clientName).toBeNull();
+  });
+
+  it("points an unknown tenant ID at a fresh template or an SF- ID", () => {
+    const r = parseAccounts(`${HEADER}\n339,cbuae,001B,,,,,,,,,\n`, known);
+    expect(r.errors[0]).toMatch(/not in the client list.*fresh template.*SF-/);
+  });
+});

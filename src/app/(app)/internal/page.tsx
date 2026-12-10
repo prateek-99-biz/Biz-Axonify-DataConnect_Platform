@@ -8,7 +8,7 @@ import { LEADER_METRICS, rankBy, valueStatus } from "@/server/services/insights"
 import { buildPortfolio, deriveAlerts } from "@/server/services/portfolio";
 import { ackedAlertKeys } from "@/server/services/alert-acks";
 import { bookSummary, buildAccountCards, buildRenewals, buildWatchlist, csmKey, csmKeyForEmail, NO_SIGNAL, renewalValueByCurrency } from "@/server/services/accounts";
-import { sampleCount } from "@/server/services/salesforce-accounts";
+import { salesforceOnlyClients, sampleCount } from "@/server/services/salesforce-accounts";
 import { periodKey, periodLabel } from "@/server/metrics/period";
 import { Badge, Card, SourceUnavailable } from "@/components/ui/primitives";
 import { PeriodNotice } from "@/components/internal/period-notice";
@@ -38,24 +38,26 @@ export default async function InternalHomePage({ searchParams }: { searchParams:
   const { ctx, insights } = loaded;
   const period = periodKey(ctx.filters.period);
   const today = new Date().toISOString().slice(0, 10);
-  const sample = await sampleCount();
+  const [sample, sfOnly] = await Promise.all([sampleCount(), salesforceOnlyClients()]);
+  // Salesforce-only accounts count for renewals and CSM books, never for health, alerts or rankings.
+  const accounts = [...ctx.clients, ...sfOnly];
 
   const view = buildPortfolio(ctx.clients, ctx.rows, { ...ctx.filters, client: null, industry: null });
   const acked = new Set(await ackedAlertKeys(user.id));
   const openAlerts = deriveAlerts(view, ctx.filters.period).filter((a) => !acked.has(a.key));
   const watch = buildWatchlist(view.clients, ctx.rows, ctx.filters.period, ctx.filters.inProgress);
-  const renewals = buildRenewals(ctx.clients, view.clients, today, 90);
+  const renewals = buildRenewals(accounts, view.clients, today, 90);
   const renewTotals = renewalValueByCurrency(renewals);
 
   const aiBoard = LEADER_METRICS.find((m) => m.key === "maxPer100");
   const aiLeader = aiBoard ? rankBy(insights.clients, aiBoard)[0] : undefined;
   const atRiskValue = insights.clients.filter((c) => c.client.commercial?.licenseValue != null && valueStatus(c.licenceUse, c.risk) !== "Good Value" && valueStatus(c.licenceUse, c.risk) !== "Unknown").length;
 
-  const mine = csmKeyForEmail(user.email, ctx.clients);
-  const books = new Set(ctx.clients.map(csmKey).filter((k) => k !== ""));
+  const mine = csmKeyForEmail(user.email, accounts);
+  const books = new Set(accounts.map(csmKey).filter((k) => k !== ""));
   let accountsTile: Tile;
   if (mine) {
-    const s = bookSummary(buildAccountCards(ctx.clients.filter((c) => csmKey(c) === mine), ctx.rows, ctx.filters.period, new Map([["", NO_SIGNAL]]), today, ctx.filters.inProgress));
+    const s = bookSummary(buildAccountCards(accounts.filter((c) => csmKey(c) === mine), ctx.rows, ctx.filters.period, new Map([["", NO_SIGNAL]]), today, ctx.filters.inProgress));
     accountsTile = { name: "My Accounts", href: "/csm", value: String(s.accounts), note: `${s.needAttention} need attention · ${s.renewing90} renewing in 90 days` };
   } else {
     accountsTile = { name: "My Accounts", href: "/csm", value: String(books.size), note: books.size === 0 ? "No CSM data loaded yet" : `CSM book${books.size === 1 ? "" : "s"}; pick one to view` };
