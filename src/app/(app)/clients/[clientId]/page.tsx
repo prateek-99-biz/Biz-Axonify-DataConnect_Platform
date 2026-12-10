@@ -70,8 +70,9 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   const peerView = buildPortfolio(ctx.clients.filter((c) => c.id !== clientId && c.industry === client.industry), ctx.rows, { client: null, industry: null, period: f.period });
   const portfolioView = buildPortfolio(ctx.clients, ctx.rows, { client: null, industry: null, period: f.period });
   const peerMetrics = peerView.kpis.current;
-  // With no industry on record the "peers" are simply everyone else, which the portfolio bars already show.
-  const industryKnown = client.industry !== "Unknown";
+  // With no industry on record the "peers" are simply everyone else, which the portfolio bars already show; with no
+  // other client in the industry there are no peers at all, so the peer bars and their legend entry are left out.
+  const industryKnown = client.industry !== "Unknown" && peerView.clients.length > 0;
 
   const trend = rows.sort((a, b) => a.period.localeCompare(b.period)).map((r) => {
     const x = aggregate([r], [r.period]);

@@ -97,11 +97,17 @@ export default async function CsmPortfolioPage({ searchParams }: { searchParams:
     };
   });
 
+  // A CSM whose whole book is Salesforce-only has no usage figures, so no card; say so rather than leave them out silently.
+  const sfOnlyBooks = [...new Set(sfOnly.map(csmKey).filter((k) => k !== "" && !keys.includes(k)))].map((k) => {
+    const mine = sfOnly.filter((c) => csmKey(c) === k);
+    return `${mine[0].csmName || k} looks after ${mine.length} Salesforce-only account${mine.length === 1 ? "" : "s"} and nothing with Axonify usage data, so has no card here; see My Accounts.`;
+  });
   const summary = [
     `${books.length} CSM${books.length === 1 ? "" : "s"} look after ${assigned.length} account${assigned.length === 1 ? "" : "s"}${insights.clients.length > assigned.length ? `; ${insights.clients.length - assigned.length} account${insights.clients.length - assigned.length === 1 ? " has" : "s have"} no CSM on file` : ""}.`,
     bestPart && books.length > 1 ? `${bestPart.name}'s book has the best participation (${fmtPct(bestPart.participation)}).` : "",
     mostRisk && mostRisk.atRisk > 0 ? `${mostRisk.name} has the most accounts needing attention: ${mostRisk.atRisk} At Risk or Critical.` : "No CSM has an account in the At Risk or Critical bands.",
     quiet.length ? endSentence(`No notes or tasks logged in the last ${TOUCH_DAYS} days for ${quiet.map((b) => b.name).join(", ")}`) : "",
+    ...sfOnlyBooks,
   ];
 
   return (

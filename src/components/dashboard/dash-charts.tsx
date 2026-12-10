@@ -6,6 +6,12 @@ import { useIsDark } from "@/components/shell/theme-toggle";
 import { PROGRESS_LABEL, PROGRESS_ORDER } from "@/server/dashboard/calc";
 import type { ProgressStatus } from "@/server/dashboard/types";
 
+/**
+ * A legend above the plot gets room underneath: the top axis label sits centred on the plot's top edge, so without the
+ * gap half of it rises into the legend's last line (seen on the matrix on a phone, where the legend wraps).
+ */
+const TOP_LEGEND = { fontSize: 12, paddingBottom: 10 } as const;
+
 type Row = Record<string, number | string | null>;
 type Fmt = "pct" | "pct1" | "number" | "decimal";
 
@@ -91,7 +97,7 @@ export function HBars({ data, nameKey, series, format = "pct", rowHeight = 30, m
           <XAxis type="number" tick={{ fontSize: 11, fill: t.tick }} tickLine={false} axisLine={false} tickFormatter={f} domain={format === "pct" ? [0, 1] : [0, "auto"]} />
           <YAxis type="category" dataKey={nameKey} width={nameWidth} tick={{ fontSize: 11, fill: t.tick }} tickLine={false} axisLine={false} tickFormatter={trunc} interval={0} />
           <Tooltip formatter={(v) => f(Number(v))} contentStyle={t.tooltip} labelStyle={{ color: t.tooltip.color, fontWeight: 600 }} itemStyle={{ color: t.tooltip.color }} cursor={{ fill: t.cursor }} />
-          {series.length > 1 && <Legend itemSorter={null} wrapperStyle={{ fontSize: 12 }} iconType="circle" iconSize={8} verticalAlign="top" formatter={(v) => <span style={{ color: t.tick }}>{v}</span>} />}
+          {series.length > 1 && <Legend itemSorter={null} wrapperStyle={TOP_LEGEND} iconType="circle" iconSize={8} verticalAlign="top" formatter={(v) => <span style={{ color: t.tick }}>{v}</span>} />}
           {series.map((s, i) => <Bar isAnimationActive={false} key={s.key} dataKey={s.key} name={s.label} fill={t.color({ key: s.key, label: s.label }, s.color ?? i * 2)} radius={[0, 5, 5, 0]} maxBarSize={14} />)}
         </BarChart>
       </Frame>
@@ -114,7 +120,7 @@ export function ProgressStack({ data, labelKey = "label", height, percent = fals
         <XAxis type="number" tick={{ fontSize: 11, fill: t.tick }} tickLine={false} axisLine={false} tickFormatter={f} />
         <YAxis type="category" dataKey={labelKey} width={96} tick={{ fontSize: 11, fill: t.tick }} tickLine={false} axisLine={false} />
         <Tooltip formatter={(v) => new Intl.NumberFormat("en-US").format(Number(v))} contentStyle={t.tooltip} labelStyle={{ color: t.tooltip.color, fontWeight: 600 }} itemStyle={{ color: t.tooltip.color }} cursor={{ fill: t.cursor }} />
-        {showLegend && <Legend itemSorter={null} wrapperStyle={{ fontSize: 12 }} iconType="circle" iconSize={8} verticalAlign="top" formatter={(v) => <span style={{ color: t.tick }}>{v}</span>} />}
+        {showLegend && <Legend itemSorter={null} wrapperStyle={TOP_LEGEND} iconType="circle" iconSize={8} verticalAlign="top" formatter={(v) => <span style={{ color: t.tick }}>{v}</span>} />}
         {PROGRESS_ORDER.map((k: ProgressStatus) => <Bar isAnimationActive={false} key={k} dataKey={k} name={PROGRESS_LABEL[k]} stackId="p" fill={colors[k]} maxBarSize={30} />)}
       </BarChart>
     </Frame>
@@ -191,7 +197,7 @@ export function QuadrantBubbles({ points, height = 480 }: {
         <ReferenceLine y={0.5} stroke={mid} strokeDasharray="6 5" />
         <Tooltip cursor={{ strokeDasharray: "3 3", stroke: t.grid }} contentStyle={t.tooltip} itemStyle={{ color: t.tooltip.color }}
           formatter={(v, n) => (n === "Learners" ? new Intl.NumberFormat("en-US").format(Number(v)) : `${(Number(v) * 100).toFixed(0)}%`)} />
-        <Legend itemSorter={null} wrapperStyle={{ fontSize: 12 }} iconType="circle" iconSize={8} verticalAlign="top" formatter={(v) => <span style={{ color: t.tick }}>{v}</span>} />
+        <Legend itemSorter={null} wrapperStyle={TOP_LEGEND} iconType="circle" iconSize={8} verticalAlign="top" formatter={(v) => <span style={{ color: t.tick }}>{v}</span>} />
         {points.map((p, i) => (
           <Scatter isAnimationActive={false} key={p.segment} name={p.segment} data={[p]} fill={colors[i % colors.length]} shape={SHAPES[i % SHAPES.length]} fillOpacity={0.85} />
         ))}

@@ -4,6 +4,8 @@ import { useEffect, useId, useState, type CSSProperties, type ReactNode } from "
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Legend, ReferenceLine, ResponsiveContainer, Text, Tooltip, XAxis, YAxis } from "recharts";
 import { useIsDark } from "@/components/shell/theme-toggle";
 import { fmtAxisPct } from "@/lib/utils";
+import { estimateAt, type Measure } from "@/lib/text-width";
+import { useTextMeasure } from "./use-text-measure";
 
 /** Axonify green leads, then Biz Group purple and orange from the logo. The dark set is lifted so every series keeps >= 3:1 contrast against the dark glass. */
 export const PALETTE = {
@@ -102,19 +104,21 @@ export function TrendChart({
 /** Dashed guide lines at fixed values, such as the Health band thresholds, so a bar's meaning shows without a legend lookup. */
 export interface RefLine { y: number; label: string }
 
-/** Average width of an 11-pixel character, for estimating how much room category labels need. */
-const CHAR_W = 6.2;
+/** Category labels are drawn at this size. */
+const TICK_FONT = 11;
 /** A tilted label longer than this is shortened; the tooltip still names the bar in full. */
 const MAX_TILT_CHARS = 18;
+const shorten = (label: string) => (label.length > MAX_TILT_CHARS ? `${label.slice(0, MAX_TILT_CHARS - 1)}…` : label);
 
 interface CategoryLayout { tilt: boolean; slot: number; height: number }
 
 /** Lines a label needs when wrapped at word breaks into `width` pixels. */
-function lineCount(label: string, width: number): number {
+function lineCount(label: string, width: number, measure: Measure): number {
+  const space = measure(" ");
   let lines = 1, used = 0;
   for (const word of label.split(/\s+/).filter(Boolean)) {
-    const w = word.length * CHAR_W;
-    if (used > 0 && used + CHAR_W + w > width) { lines += 1; used = w; } else used += (used > 0 ? CHAR_W : 0) + w;
+    const w = measure(word);
+    if (used > 0 && used + space + w > width) { lines += 1; used = w; } else used += (used > 0 ? space : 0) + w;
   }
   return lines;
 }
@@ -124,24 +128,24 @@ function lineCount(label: string, width: number): number {
  * lines when every word fits its slot, and are tilted when one does not (a phone, or many clients side by side), so
  * neighbouring names never run into each other. The axis is made tall enough for either.
  */
-export function categoryLayout(labels: string[], plotWidth: number): CategoryLayout {
+export function categoryLayout(labels: string[], plotWidth: number, measure: Measure = estimateAt(TICK_FONT)): CategoryLayout {
   if (plotWidth <= 0 || labels.length === 0) return { tilt: false, slot: Infinity, height: 30 };
   const slot = plotWidth / labels.length;
   const room = slot - 6;
-  const longestWord = Math.max(...labels.flatMap((l) => l.split(/\s+/)).map((w) => w.length)) * CHAR_W;
-  if (longestWord <= room) return { tilt: false, slot, height: 14 + Math.min(3, Math.max(...labels.map((l) => lineCount(l, room)))) * 13 };
-  const longest = Math.min(MAX_TILT_CHARS, Math.max(...labels.map((l) => l.length))) * CHAR_W;
-  return { tilt: true, slot, height: Math.ceil(longest * Math.SQRT1_2) + 20 };
+  const longestWord = Math.max(...labels.flatMap((l) => l.split(/\s+/).filter(Boolean)).map(measure));
+  if (longestWord <= room) return { tilt: false, slot, height: 14 + Math.min(3, Math.max(...labels.map((l) => lineCount(l, room, measure)))) * 13 };
+  // A label tilted 45 degrees drops by its width times sin 45, plus its own line height; measured as it is drawn (shortened).
+  const longest = Math.max(...labels.map((l) => measure(shorten(l))));
+  return { tilt: true, slot, height: Math.ceil(longest * Math.SQRT1_2 + TICK_FONT) + 16 };
 }
 
 function CategoryTick({ x, y, payload, layout, fill }: { x?: number | string; y?: number | string; payload?: { value?: unknown }; layout: CategoryLayout; fill: string }) {
   const label = String(payload?.value ?? "");
   const px = Number(x ?? 0), py = Number(y ?? 0) + 4;
   if (!layout.tilt) {
-    return <Text x={px} y={py} width={Number.isFinite(layout.slot) ? layout.slot - 6 : undefined} maxLines={3} textAnchor="middle" verticalAnchor="start" fontSize={11} fill={fill}>{label}</Text>;
+    return <Text x={px} y={py} width={Number.isFinite(layout.slot) ? layout.slot - 6 : undefined} maxLines={3} textAnchor="middle" verticalAnchor="start" fontSize={TICK_FONT} fill={fill}>{label}</Text>;
   }
-  const short = label.length > MAX_TILT_CHARS ? `${label.slice(0, MAX_TILT_CHARS - 1)}…` : label;
-  return <Text x={px} y={py} angle={-45} textAnchor="end" verticalAnchor="middle" fontSize={11} fill={fill}>{short}</Text>;
+  return <Text x={px} y={py} angle={-45} textAnchor="end" verticalAnchor="middle" fontSize={TICK_FONT} fill={fill}>{shorten(label)}</Text>;
 }
 
 export function CompareBars({
@@ -150,8 +154,9 @@ export function CompareBars({
   const t = useChartTheme(entities);
   const f = (v: number) => (format === "pct" ? pctFmt(v) : new Intl.NumberFormat("en-US").format(v));
   const [width, setWidth] = useState(0);
+  const measure = useTextMeasure(TICK_FONT);
   const right = refLines ? 76 : 12;
-  const layout = categoryLayout(data.map((d) => String(d[xKey] ?? "")), width - 44 - right);
+  const layout = categoryLayout(data.map((d) => String(d[xKey] ?? "")), width - 44 - right, measure);
   return (
     // Tilted or wrapped names take height from the bars, so the frame grows by what the axis needs beyond one line.
     <ChartFrame height={height + Math.max(0, layout.height - 30)} label={`Comparison of ${series.map((s) => s.label).join(", ")} by ${xKey}`}>
