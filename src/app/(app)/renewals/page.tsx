@@ -65,7 +65,7 @@ export default async function RenewalsPage({ searchParams }: { searchParams: Pro
   }
 
   const tableRows: TableRow[] = rows.map((r) => ({
-    id: r.clientId, href: `/clients/${r.clientId}?period=${period}&tab=commercial`,
+    id: r.clientId, href: `/clients/${r.clientId}?tab=commercial`,
     cells: {
       account: { v: r.name }, csm: { v: r.csm },
       renewal: { v: r.date, node: <span className="whitespace-nowrap tabular-nums">{r.date} <span className="text-xs text-slate-500">(in {r.days} day{r.days === 1 ? "" : "s"})</span></span> },

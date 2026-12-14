@@ -68,7 +68,7 @@ export default async function MaxAiPage({ searchParams }: { searchParams: Promis
     const u = c.usage;
     const change = c.maxChange;
     return {
-      id: c.client.id, href: `/clients/${c.client.id}?period=${period}`,
+      id: c.client.id, href: `/clients/${c.client.id}`,
       cells: {
         client: { v: c.client.name }, csm: { v: c.client.csmName || "Unassigned", node: <span className="whitespace-nowrap">{c.client.csmName || "Unassigned"}</span> },
         questions: { v: u.maxQueries, node: fmtNumber(u.maxQueries) },

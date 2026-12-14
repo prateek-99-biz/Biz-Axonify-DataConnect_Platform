@@ -87,7 +87,7 @@ export default async function CsmPortfolioPage({ searchParams }: { searchParams:
   const renewalRows: TableRow[] = renewals.map((r) => {
     const rr = renewalRisk(r.risk, r.days);
     return {
-      id: r.clientId, href: `/clients/${r.clientId}?period=${period}`,
+      id: r.clientId, href: `/clients/${r.clientId}`,
       cells: {
         account: { v: r.name }, csm: { v: r.csm }, date: { v: r.date }, days: { v: r.days, node: `${r.days} days` },
         value: { v: r.value, node: r.value == null ? "—" : `${r.currency} ${fmtNumber(r.value)}` },

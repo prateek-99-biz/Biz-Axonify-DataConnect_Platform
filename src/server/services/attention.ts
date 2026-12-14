@@ -85,7 +85,7 @@ export function buildClientHeadline(i: {
   const points: string[] = [];
 
   if (i.risk === "unknown" || i.health == null) {
-    points.push("Health needs both participation and knowledge, and one of them is missing for this quarter.");
+    points.push("Health needs both participation and knowledge, and one of them is missing for this period.");
     return { tone: "neutral", headline: "Not enough data to score this client's health", points };
   }
 

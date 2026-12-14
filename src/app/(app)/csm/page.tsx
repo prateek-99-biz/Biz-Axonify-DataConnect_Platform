@@ -23,7 +23,7 @@ const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n).
 function AccountCardView({ c, period }: { c: AccountCard; period: string }) {
   const tone = c.risk === "critical" ? "critical" : c.risk === "at_risk" ? "warn" : c.risk === "healthy" ? "good" : "neutral";
   return (
-    <Link href={`/clients/${c.clientId}?period=${period}`} className="group block">
+    <Link href={`/clients/${c.clientId}`} className="group block">
       <Card className="h-full p-5 transition-all duration-300 group-hover:-translate-y-0.5 group-hover:shadow-lift">
         <div className="flex items-start justify-between gap-3">
           <p className="min-w-0 truncate text-lg font-semibold group-hover:text-brand-ink">{c.name}</p>
@@ -156,7 +156,7 @@ export default async function MyAccountsPage({ searchParams }: { searchParams: P
           <ul className="divide-y divide-line">
             {agenda.map((a) => (
               <li key={a.key}>
-                <Link href={`/clients/${a.clientId}?period=${period}&tab=activity`} className="flex items-center gap-3 px-5 py-2.5 text-sm transition-colors hover:bg-brand/10">
+                <Link href={`/clients/${a.clientId}?tab=activity`} className="flex items-center gap-3 px-5 py-2.5 text-sm transition-colors hover:bg-brand/10">
                   <span aria-hidden className={cn("h-2 w-2 shrink-0 rounded-full", a.urgent ? "bg-critical" : "bg-slate-400")} />
                   <span className="min-w-0 flex-1"><span className="font-semibold">{a.name}</span> <span className="text-slate-600">· {a.text}</span></span>
                   <span className="text-xs text-slate-500">Open notes and tasks</span>

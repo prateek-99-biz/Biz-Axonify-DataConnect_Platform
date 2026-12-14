@@ -49,6 +49,7 @@ export function toMonthRow(r: Record<string, unknown>): ClientMonthRow {
     chatMessages: asNum(r.chat_messages), chatUsers: asNum(r.chat_users), communityUsers: asNum(r.community_users), discoverUsers: asNum(r.discover_users),
     tasksCompleted: asNum(r.tasks_completed), taskUsers: asNum(r.task_users), formsSubmitted: asNum(r.forms_submitted), formUsers: asNum(r.form_users),
     eventAttendees: asNum(r.event_attendees),
+    registeredUsers: asNum(r.registered_users), retainedUsers: asNum(r.retained_users), sessions: asNum(r.sessions),
   };
 }
 

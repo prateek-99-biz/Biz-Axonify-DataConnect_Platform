@@ -12,12 +12,14 @@ const UNFILTERED = ["/settings", "/data-reliability", "/how-it-works", "/metrics
 const PERIOD_PAGES = ["/csm", "/alerts", "/internal", "/insights"];
 
 /**
- * A client's profile is already one client, and Compare picks its own clients with tick boxes, so both use only the period.
+ * Compare picks its own clients with tick boxes, so it uses only the period. A client's profile (Client 360) is one client
+ * and has its own period picker, which opens on the last 30 days, so it takes none of the global filters.
  * A page that is not listed gets every filter, so a new page is never left without them by accident.
  */
 export function filterScope(path: string): FilterScope {
   if (UNFILTERED.some((p) => path === p || path.startsWith(p + "/"))) return NONE;
-  if (path === "/clients/compare" || path.startsWith("/clients/")) return PERIOD_ONLY;
+  if (path === "/clients/compare") return PERIOD_ONLY;
+  if (path.startsWith("/clients/")) return NONE;
   if (PERIOD_PAGES.some((p) => path === p || path.startsWith(p + "/"))) return PERIOD_ONLY;
   return ALL;
 }

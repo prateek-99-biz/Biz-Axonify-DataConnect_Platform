@@ -77,6 +77,33 @@
           "abs": 0.15
         }
       }
+    },
+    {
+      "tenantId": 239,
+      "capturedOn": "2026-12-14",
+      "source": "jlearning.axonify.com Participation (Users in Active Training Programs), Knowledge Summary (Current Topics, Active Users)",
+      "values": {
+        "employees": {
+          "value": 8141,
+          "rel": 0.01
+        },
+        "loggedIn": {
+          "value": 6004,
+          "abs": 5
+        },
+        "completedTraining": {
+          "value": 5596,
+          "abs": 5
+        },
+        "frequencyDays": {
+          "value": 15.6,
+          "abs": 0.15
+        },
+        "currentKnowledge": {
+          "value": 83.9,
+          "abs": 0.1
+        }
+      }
     }
   ]
 }

@@ -17,8 +17,8 @@ export const METRIC_DEFINITIONS: MetricDefinition[] = [
   {
     key: "registered_users",
     name: "Registered Users",
-    description: "Users registered in the client's Axonify tenant at any point in the period, including people who left during it, so that everyone counted as active is also counted as registered.",
-    formula: "Users on the books at any point in the period",
+    description: "Users in the client's Axonify tenant at the end of the period: created by then and not deleted by then, suspended users included. For the current period that is the user list in AdminZone today. Active users are counted among these same people, so Active Accounts cannot pass 100%.",
+    formula: "Users created by the end of the period and not deleted by then",
     unit: "count",
     status: "provisional",
   },
@@ -57,8 +57,8 @@ export const METRIC_DEFINITIONS: MetricDefinition[] = [
   {
     key: "avg_knowledge",
     name: "Current Knowledge",
-    description: "Average current score across every active user-topic-level record with a score, on a 0-1 scale. Same method as Axonify's Knowledge Summary report.",
-    formula: "Average current score over all user, topic and level records; scores above 1 are divided by 100",
+    description: "Correct answers ÷ answered questions across every active user's current topics and levels, on a 0-1 scale. This is how Axonify's Knowledge Summary report works it out (Current Topics, Active Users): jlearning read 83.9% in both on 2026-12-14. Averaging each record's score instead read about a point off.",
+    formula: "Current correct answers ÷ current answered questions, over active users' current user-topic-level records",
     unit: "ratio",
     status: "approved",
   },

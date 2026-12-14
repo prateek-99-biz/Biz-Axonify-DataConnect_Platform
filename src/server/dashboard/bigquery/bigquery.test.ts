@@ -71,6 +71,26 @@ describe("queries against the DataConnect schema", () => {
     }
   });
 
+  it("works out knowledge as AdminZone does: correct answers over answered questions, active users, current topics", () => {
+    for (const n of ["knowledgeAccount", "topics", "clientPeriod"] as const) {
+      const sql = buildSql(n, src);
+      expect(sql, n).toContain("SAFE_DIVIDE(SUM(p.current_correct_questions), SUM(p.current_answered_questions))");
+      expect(sql, n).toMatch(/p\.is_active = TRUE AND u\.status = 'Active'/);
+      expect(sql, n).not.toContain("AVG(current_score) AS avg_current");
+    }
+  });
+
+  it("leaves users deleted by the end of a period out of registered and active users", () => {
+    const q = buildSql("clientPeriod", src);
+    expect(q).toContain("u.deleted IS NULL OR u.deleted > LAST_DAY(q.quarter_start, QUARTER)");
+    expect(q).toContain("a.was_active AND on_books AS is_active");
+    expect(q).not.toContain("terminate_date");
+    const m = buildSql("clientMonthly", src);
+    expect(m).toContain("u.delete_date IS NULL OR DATE(u.delete_date) > LAST_DAY(PARSE_DATE('%Y-%m', b.month))");
+    expect(m).toContain("COALESCE(registered.registered_users, 0) AS registered_users");
+    expect(m).toContain("COALESCE(retained.retained_users, 0) AS retained_users");
+  });
+
   it("rejects unsafe identifiers", () => {
     expect(() => buildSql("clients", { project: "a`;DROP", dataset: "x" })).toThrow();
   });

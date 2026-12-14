@@ -10,7 +10,7 @@ import { bigqueryAnalytics } from "@/server/data/adapters/bigquery";
 import { bqConfig, fetchDashboards } from "@/server/dashboard/bigquery/load";
 import type { DashboardData } from "@/server/dashboard/types";
 import { SECTION_NAMES, splitDashboard } from "@/server/dashboard/sections";
-import { carryKnowledge } from "./knowledge-history";
+import { carryKnowledge, monthKnowledge } from "./knowledge-history";
 import { idsToRemove } from "./removed-clients";
 import { featuresByQuarter } from "@/server/metrics/features";
 import type { ClientMonthRow } from "@/server/data/ports";
@@ -97,6 +97,17 @@ export async function runSync(triggeredBy: string): Promise<SyncOutcome> {
         monthsNote = [monthsNote, "Training-program counts were not saved: apply the latest database migration (npm run db:deploy)."].filter(Boolean).join(" ");
       }
       if (hasColumns) months = withProgramCounts(months, dashboards);
+    }
+    if (months) {
+      // Registered, retained, sessions and knowledge per month (Client 360's month view) arrive with migration 0010.
+      try {
+        await db.$queryRawUnsafe('SELECT "registeredUsers" FROM "SyncClientMonth" LIMIT 1');
+        const savedMonths = await db.syncClientMonth.findMany({ where: { avgKnowledge: { not: null } }, select: { clientId: true, month: true, knowledgeLearners: true, avgKnowledge: true } });
+        months = monthKnowledge(months, rows.data, savedMonths);
+      } catch {
+        months = months.map(({ registeredUsers: _r, retainedUsers: _k, sessions: _s, knowledgeLearners: _l, avgKnowledge: _a, ...rest }) => rest);
+        monthsNote = [monthsNote, "Client 360's month view was not saved: apply the latest database migration (npm run db:deploy)."].filter(Boolean).join(" ");
+      }
     }
 
     // Knowledge only exists for the latest quarter in BigQuery. Keep what was recorded for quarters that have since ended.

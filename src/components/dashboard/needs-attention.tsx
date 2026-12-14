@@ -56,7 +56,7 @@ export function NeedsAttention({ attention, scopeCount, periodLabel, periodKey, 
           <ul className="divide-y divide-line">
             {items.map((c) => (
               <li key={c.clientId}>
-                <Link href={`/clients/${c.clientId}?period=${periodKey}`} className="group flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 transition-colors hover:bg-brand/10">
+                <Link href={`/clients/${c.clientId}`} className="group flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 transition-colors hover:bg-brand/10">
                   <span className="min-w-0 flex-1 basis-40 truncate font-semibold group-hover:text-brand-ink">{c.name}</span>
                   {c.risk !== "unknown" && c.health != null && (
                     <span className="flex items-center gap-2">

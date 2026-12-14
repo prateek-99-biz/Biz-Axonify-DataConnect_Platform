@@ -8,7 +8,9 @@ import { loadContext, type SearchParams } from "@/server/services/context";
 import { buildPortfolio, DECLINE_THRESHOLD } from "@/server/services/portfolio";
 import { buildClientHeadline } from "@/server/services/attention";
 import { aggregate, contributingFactor, delta, lowActivity } from "@/server/metrics/calculations";
-import { periodKey, periodLabel, previousPeriod, quartersIn, yearAgo } from "@/server/metrics/period";
+import { isMonth, parsePeriodKey, periodKey, periodLabel, previousPeriod, quartersIn, yearAgo } from "@/server/metrics/period";
+import { quarterOfMonth } from "@/server/metrics/features";
+import { ClientPeriodPicker } from "@/components/filters/client-period-picker";
 import { Badge, Card, CardHeader, EmptyState, SourceUnavailable } from "@/components/ui/primitives";
 import { KpiCard } from "@/components/ui/kpi";
 import { ClientHeadlineCard } from "@/components/dashboard/client-headline";
@@ -39,7 +41,8 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   const user = await requirePagePermission("clients:read");
   const { clientId } = await params;
   const sp = await searchParams;
-  const loaded = await loadContext(sp);
+  // Opens on the last 30 days; a quarter or a year is chosen on the page (see loadContext's `live`).
+  const loaded = await loadContext(sp, { live: true });
   if (!loaded.ok) return <SourceUnavailable reason={loaded.reason} />;
   const { ctx } = loaded;
   if (isSalesforceOnlyId(clientId)) {
@@ -55,26 +58,34 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   // Tabs that would only show "unavailable" are left out, so every tab on the page works.
   const visibleTabs = analytics.kind === "synced" ? TABS.filter(([k]) => !DETAIL_TABS.has(k)) : TABS;
   const tab = visibleTabs.find(([k]) => k === (Array.isArray(sp.tab) ? sp.tab[0] : sp.tab))?.[0] ?? "overview";
-  const rows = ctx.rows.filter((r) => r.clientId === clientId);
+  const monthView = isMonth(f.period);
+  // A month is read from the monthly rows (Axonify's 30-day snapshots), a quarter or a year from the quarterly ones.
+  const periodRows = monthView ? ctx.monthRows : ctx.rows;
+  const rows = periodRows.filter((r) => r.clientId === clientId);
+  const quarterRows = ctx.rows.filter((r) => r.clientId === clientId);
+  const urlPeriod = Array.isArray(sp.period) ? sp.period[0] : sp.period;
+  const live = monthView && periodKey(f.period) === ctx.liveMonth;
+  const label = live ? "Last 30 days" : periodLabel(f.period);
   const cur = quartersIn(f.period);
   const prev = quartersIn(previousPeriod(f.period));
   const m = aggregate(rows, cur);
   const mPrev = aggregate(rows, prev);
   const mYa = aggregate(rows, quartersIn(yearAgo(f.period)));
   const hasData = rows.some((r) => cur.includes(r.period));
-  const snapshotQuarter = f.period.quarter ? periodKey(f.period) : cur.filter((q) => rows.some((r) => r.period === q)).at(-1);
+  const snapshotQuarter = monthView ? quarterOfMonth(periodKey(f.period)) : f.period.quarter ? periodKey(f.period) : cur.filter((q) => rows.some((r) => r.period === q)).at(-1);
   const base = `/clients/${clientId}`;
-  const qs = (t: string) => `${base}?${new URLSearchParams({ period: periodKey(f.period), tab: t }).toString()}`;
+  // The period travels between tabs only when one was chosen, so the default stays "the last 30 days" as months pass.
+  const qs = (t: string) => `${base}?${new URLSearchParams({ ...(urlPeriod ? { period: periodKey(f.period) } : {}), tab: t }).toString()}`;
 
   // Peer benchmark: same industry (excluding this client) and whole portfolio.
-  const peerView = buildPortfolio(ctx.clients.filter((c) => c.id !== clientId && c.industry === client.industry), ctx.rows, { client: null, industry: null, period: f.period });
-  const portfolioView = buildPortfolio(ctx.clients, ctx.rows, { client: null, industry: null, period: f.period });
+  const peerView = buildPortfolio(ctx.clients.filter((c) => c.id !== clientId && c.industry === client.industry), periodRows, { client: null, industry: null, period: f.period });
+  const portfolioView = buildPortfolio(ctx.clients, periodRows, { client: null, industry: null, period: f.period });
   const peerMetrics = peerView.kpis.current;
   // With no industry on record the "peers" are simply everyone else, which the portfolio bars already show; with no
   // other client in the industry there are no peers at all, so the peer bars and their legend entry are left out.
   const industryKnown = client.industry !== "Unknown" && peerView.clients.length > 0;
 
-  const trend = rows.sort((a, b) => a.period.localeCompare(b.period)).map((r) => {
+  const trend = [...quarterRows].sort((a, b) => a.period.localeCompare(b.period)).map((r) => {
     const x = aggregate([r], [r.period]);
     return { period: r.period, engagementRate: x.engagementRate, participationRate: x.participationRate, avgKnowledge: x.avgKnowledge, retentionRate: x.retentionRate, featureAdoption: x.featureAdoption, activeUsers: r.activeUsers, sessions: r.sessions };
   });
@@ -89,7 +100,14 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
           {client.salesforceAccountId && <span>Salesforce account: {client.salesforceAccountId}</span>}
         </div>
       </div>
-      <div className="flex items-center gap-2 text-sm"><span className="text-slate-500">{periodLabel(f.period)}</span><RiskBadge risk={hasData ? m.risk : "unknown"} /></div>
+      <div className="flex flex-wrap items-center gap-3 text-sm">
+        <ClientPeriodPicker value={urlPeriod || !ctx.liveMonth ? periodKey(f.period) : ""}
+          live={ctx.liveMonth ? { value: "", label: `Last 30 days (to ${asOfDay(ctx.asOf)})` } : null}
+          months={ctx.availableMonths.filter((x) => x !== ctx.liveMonth).reverse().slice(0, 12).map((x) => ({ value: x, label: periodLabel(parsePeriodKey(x, { months: true })!) }))}
+          quarters={[...ctx.availablePeriods].reverse().slice(0, 8).map((x) => ({ value: x, label: periodLabel(parsePeriodKey(x)!) }))}
+          years={[...new Set(ctx.availablePeriods.map((x) => x.slice(0, 4)))].reverse().slice(0, 4).map((y) => ({ value: y, label: `FY ${y}` }))} />
+        <RiskBadge risk={hasData ? m.risk : "unknown"} />
+      </div>
     </div>
   );
 
@@ -116,13 +134,14 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
           <div><dt className="text-xs text-slate-500">ARR</dt><dd>{res.data.arr == null ? "—" : `${res.data.currency ? `${res.data.currency} ` : ""}${fmtNumber(res.data.arr)}`}</dd></div></dl></Card>
       ) : <SourceUnavailable reason={res && res.status === "unavailable" ? res.reason : "Unavailable"} />;
   } else if (!hasData && tab !== "activity") {
-    body = <EmptyState title={`No Axonify data for ${periodLabel(f.period)}`}>This client has no records in the selected period. Choose a period the client was live in.</EmptyState>;
+    body = <EmptyState title={`No Axonify data for ${label}`}>This client has no records in the selected period. Choose a period the client was live in.</EmptyState>;
   } else if (tab === "overview") {
     const factors = contributingFactor(m, mPrev);
     const participationChange = delta(m.participationRate, mPrev.participationRate);
     body = (
       <div className="space-y-4">
-        <PeriodNotice label={periodLabel(f.period)} progress={ctx.progress} asOf={ctx.asOf} />
+        {live && <p role="note" className="glass !rounded-xl px-4 py-2 text-xs text-slate-600">The last 30 days, as Axonify showed them on the {asOfDay(ctx.asOf)} refresh, compared with the 30 days to the end of {periodLabel(previousPeriod(f.period))}. Choose a quarter or a year under Period for the quarterly view.</p>}
+        <PeriodNotice label={label} progress={ctx.progress} asOf={ctx.asOf} />
         <ClientHeadlineCard headline={buildClientHeadline({
           risk: m.risk, health: m.healthScore, healthDeltaPts: delta(m.healthScore, mPrev.healthScore).abs, prevLabel: periodLabel(previousPeriod(f.period)),
           factor: factors[0] && mPrev.healthScore != null ? { label: factors[0].label, points: factors[0].points } : null,
@@ -148,7 +167,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
                 factors.map((x) => <li key={x.key} className="flex justify-between px-4 py-3"><span>{x.label}</span><span className={cn("tabular-nums", x.points < -0.05 ? "text-critical" : x.points > 0.05 ? "text-brand-ink" : "text-slate-500")}>{x.points > 0 ? "+" : ""}{x.points.toFixed(1)} pts</span></li>)}
             </ul></Card>
         </div>
-        <Card><CardHeader title="Peer Benchmark" subtitle={industryKnown ? `This client vs ${client.industry} peers (${peerView.clients.length}) and the whole portfolio (${portfolioView.clients.length}), ${periodLabel(f.period)}` : `This client vs the whole portfolio (${portfolioView.clients.length} clients), ${periodLabel(f.period)}`} />
+        <Card><CardHeader title="Peer Benchmark" subtitle={industryKnown ? `This client vs ${client.industry} peers (${peerView.clients.length}) and the whole portfolio (${portfolioView.clients.length}), ${label}` : `This client vs the whole portfolio (${portfolioView.clients.length} clients), ${label}`} />
           <div className="p-4"><CompareBars entities xKey="metric" series={[{ key: "client", label: client.name }, ...(industryKnown ? [{ key: "peers", label: `${client.industry} peers` }] : []), { key: "portfolio", label: "Portfolio" }]}
             data={[
               { metric: "Participation", client: m.participationRate, peers: peerMetrics.participationRate, portfolio: portfolioView.kpis.current.participationRate },
@@ -216,6 +235,11 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   return <div className="space-y-4">{header}{sampleNote}{tabs}{body}</div>;
 }
 
+/** "14 Dec": the day of a refresh. */
+function asOfDay(iso: string) {
+  return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+}
+
 const SF_TABS = [["commercial", "Contract & Renewals"], ["activity", "Notes & Tasks"]] as const;
 
 /**
@@ -224,7 +248,7 @@ const SF_TABS = [["commercial", "Contract & Renewals"], ["activity", "Notes & Ta
  */
 async function SalesforceOnlyClient({ client, user, sp, period }: { client: ClientSummary; user: SessionUser; sp: SearchParams; period: string }) {
   const tab = SF_TABS.find(([k]) => k === (Array.isArray(sp.tab) ? sp.tab[0] : sp.tab))?.[0] ?? "commercial";
-  const qs = (t: string) => `/clients/${client.id}?${new URLSearchParams({ period, tab: t }).toString()}`;
+  const qs = (t: string) => `/clients/${client.id}?${new URLSearchParams({ ...(sp.period ? { period } : {}), tab: t }).toString()}`;
   const c = client.commercial;
   const today = new Date().toISOString().slice(0, 10);
   const days = c?.renewalDate ? Math.round((Date.parse(`${c.renewalDate}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000) : null;

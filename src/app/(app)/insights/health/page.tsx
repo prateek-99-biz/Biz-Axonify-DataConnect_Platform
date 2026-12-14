@@ -133,7 +133,7 @@ export default async function AccountHealthPage({ searchParams }: { searchParams
             <p className="mt-0.5 text-xs text-slate-500">
               CSM {focus.client.csmName || "not recorded"}
               {focus.client.commercial?.renewalDate ? <> · renews {focus.client.commercial.renewalDate}{fDays != null && fDays >= 0 ? ` (in ${fDays} days)` : ""} · renewal risk <Badge tone={RENEWAL_TONE[fRenewal]}>{fRenewal}</Badge></> : " · no renewal date on file"}
-              {" "}· <Link href={`/clients/${focus.client.id}?period=${period}`} className="underline">Open client profile</Link>
+              {" "}· <Link href={`/clients/${focus.client.id}`} className="underline">Open client profile</Link>
             </p>
           </div>
           <ClientPicker clients={[...withData].sort((a, b) => a.client.name.localeCompare(b.client.name)).map((c) => c.client)} selected={focus.client.id} period={period} label="Focus on" />

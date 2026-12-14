@@ -208,6 +208,13 @@ model SyncClientMonth {
   programActiveUsers   Int  @default(0)
   programLoggedInUsers Int  @default(0)
   programTrainingUsers Int  @default(0)
+  /// Client 360's month view: on the books at the month's end, active this month and last, sessions in the 30-day
+  /// window, and the knowledge snapshot captured while this was the latest month (null for months before it).
+  registeredUsers      Int    @default(0)
+  retainedUsers        Int    @default(0)
+  sessions             Int    @default(0)
+  knowledgeLearners    Int    @default(0)
+  avgKnowledge         Float?
 
   @@id([clientId, month])
 }

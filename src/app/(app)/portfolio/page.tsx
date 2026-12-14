@@ -41,7 +41,7 @@ export default async function PortfolioPage({ searchParams }: { searchParams: Pr
 
   const rows: TableRow[] = view.clients.map((c) => ({
     id: c.client.id,
-    href: `/clients/${c.client.id}?period=${periodKey(f.period)}`,
+    href: `/clients/${c.client.id}`,
     cells: {
       name: { v: c.client.name },
       industry: { v: c.client.industry },
