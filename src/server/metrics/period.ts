@@ -3,41 +3,59 @@ export type Quarter = 1 | 2 | 3 | 4;
 
 export interface Period {
   year: number;
-  /** null = full calendar year */
+  /** null = full calendar year (or a month, when `month` is set) */
   quarter: Quarter | null;
+  /**
+   * 1-12: one calendar month, used only by Client 360. Axonify's row for a month is its 30-day snapshot at the month's
+   * end, and the current month's is refreshed daily, so the latest month is "the last 30 days".
+   */
+  month?: number | null;
 }
+
+export const isMonth = (p: Period): p is Period & { month: number } => p.month != null;
+
+const pad2 = (n: number) => String(n).padStart(2, "0");
 
 export function quarterOf(date: Date): Period {
   return { year: date.getUTCFullYear(), quarter: (Math.floor(date.getUTCMonth() / 3) + 1) as Quarter };
 }
 
 export function periodKey(p: Period): string {
+  if (isMonth(p)) return `${p.year}-${pad2(p.month)}`;
   return p.quarter ? `${p.year}-Q${p.quarter}` : `${p.year}`;
 }
 
-export function parsePeriodKey(key: string): Period | null {
+/** Reads 2026, 2026-Q4 and, only when `months` is set, 2026-12. */
+export function parsePeriodKey(key: string, opts: { months?: boolean } = {}): Period | null {
+  const mo = opts.months ? /^(\d{4})-(0[1-9]|1[0-2])$/.exec(key) : null;
+  if (mo) return { year: Number(mo[1]), quarter: null, month: Number(mo[2]) };
   const m = /^(\d{4})(?:-Q([1-4]))?$/.exec(key);
   if (!m) return null;
   return { year: Number(m[1]), quarter: m[2] ? (Number(m[2]) as Quarter) : null };
 }
 
+const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
 export function periodLabel(p: Period): string {
+  if (isMonth(p)) return `${MONTH_NAMES[p.month - 1]} ${p.year}`;
   return p.quarter ? `Q${p.quarter} ${p.year}` : `FY ${p.year}`;
 }
 
-/** Previous period of the same granularity (QoQ for quarters, YoY for years). */
+/** Previous period of the same granularity (MoM for months, QoQ for quarters, YoY for years). */
 export function previousPeriod(p: Period): Period {
+  if (isMonth(p)) return p.month === 1 ? { year: p.year - 1, quarter: null, month: 12 } : { year: p.year, quarter: null, month: p.month - 1 };
   if (!p.quarter) return { year: p.year - 1, quarter: null };
   return p.quarter === 1 ? { year: p.year - 1, quarter: 4 } : { year: p.year, quarter: (p.quarter - 1) as Quarter };
 }
 
 /** Same period one year earlier (YoY comparator). */
 export function yearAgo(p: Period): Period {
-  return { year: p.year - 1, quarter: p.quarter };
+  return { year: p.year - 1, quarter: p.quarter, month: p.month };
 }
 
-/** Quarter keys covered by a period, in order. */
+/** Row keys covered by a period, in order: its quarters, or the month itself (month rows are keyed 2026-12). */
 export function quartersIn(p: Period): string[] {
+  if (isMonth(p)) return [periodKey(p)];
   return p.quarter ? [periodKey(p)] : [1, 2, 3, 4].map((q) => `${p.year}-Q${q}`);
 }
 
@@ -70,6 +88,8 @@ export interface PeriodProgress { fraction: number; covered: number; total: numb
  * 05:15 on 19 November covers 1 October to 18 November. A finished period is 1.
  */
 export function periodProgress(p: Period, asOfIso: string): PeriodProgress {
+  // A month's figures are a whole 30-day window (the current month's ends on the refresh day), never part of one.
+  if (isMonth(p)) return { fraction: 1, covered: 30, total: 30 };
   const start = Date.UTC(p.year, p.quarter ? (p.quarter - 1) * 3 : 0, 1);
   const end = p.quarter ? Date.UTC(p.year, p.quarter * 3, 1) : Date.UTC(p.year + 1, 0, 1);
   const total = Math.round((end - start) / 86_400_000);

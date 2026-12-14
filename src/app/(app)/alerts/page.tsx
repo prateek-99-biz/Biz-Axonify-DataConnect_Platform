@@ -39,7 +39,7 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
   const csmOf = new Map(ctx.clients.map((c) => [c.id, c.csmName || "Unassigned"]));
 
   const rows: TableRow[] = watch.map((w) => ({
-    id: w.clientId, href: `/clients/${w.clientId}?period=${period}`,
+    id: w.clientId, href: `/clients/${w.clientId}`,
     cells: {
       account: { v: w.name }, csm: { v: w.csm },
       participation: { v: w.participation, node: fmtPct(w.participation) },
@@ -78,12 +78,12 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
               <li key={a.key} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
                 <span className="w-24 shrink-0"><Badge tone={a.severity === "critical" ? "critical" : "warn"}>{a.severity === "critical" ? "Critical" : "Warning"}</Badge></span>
                 <span className="min-w-0 flex-1 basis-64">
-                  <Link href={`/clients/${a.clientId}?period=${period}`} className="font-semibold hover:underline">{a.clientName}</Link>
+                  <Link href={`/clients/${a.clientId}`} className="font-semibold hover:underline">{a.clientName}</Link>
                   <span className="text-xs text-slate-500"> · {csmOf.get(a.clientId)}</span>
                   <span className="block text-xs text-slate-600"><span className="font-medium text-ink">{a.title}.</span> {a.detail}</span>
                 </span>
                 <span className="flex items-center gap-3">
-                  <Link href={`/clients/${a.clientId}?period=${period}&tab=activity`} className="text-xs underline">Add a task</Link>
+                  <Link href={`/clients/${a.clientId}?tab=activity`} className="text-xs underline">Add a task</Link>
                   <AckButton alertKey={a.key} />
                 </span>
               </li>

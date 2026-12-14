@@ -35,3 +35,24 @@ export function firstKnowledgePeriod(rows: KnowledgeFields[]): string | null {
   const periods = rows.filter(hasKnowledge).map((r) => r.period).sort();
   return periods[0] ?? null;
 }
+
+export interface MonthKnowledge { clientId: string; month: string; knowledgeLearners?: number; avgKnowledge?: number | null }
+
+/**
+ * Knowledge on the monthly rows, for Client 360's month view. The snapshot BigQuery gives now belongs to each client's
+ * latest month (taken from the fresh, not carried, row of that month's quarter); earlier months keep what was recorded
+ * while they were the latest, as carryKnowledge does for quarters.
+ */
+export function monthKnowledge<T extends MonthKnowledge>(months: T[], freshPeriods: KnowledgeFields[], saved: MonthKnowledge[]): T[] {
+  const latest = new Map<string, string>();
+  for (const m of months) if (m.month > (latest.get(m.clientId) ?? "")) latest.set(m.clientId, m.month);
+  const quarter = (month: string) => `${month.slice(0, 4)}-Q${Math.floor((Number(month.slice(5, 7)) - 1) / 3) + 1}`;
+  const fresh = new Map(freshPeriods.filter(hasKnowledge).map((p) => [`${p.clientId}|${p.period}`, p]));
+  const withNow = months.map((m) => {
+    const p = latest.get(m.clientId) === m.month ? fresh.get(`${m.clientId}|${quarter(m.month)}`) : undefined;
+    return p ? { ...m, knowledgeLearners: p.knowledgeLearners, avgKnowledge: p.avgKnowledge } : { ...m, knowledgeLearners: 0, avgKnowledge: null };
+  });
+  const asPeriods = (xs: MonthKnowledge[]) => xs.map((x) => ({ clientId: x.clientId, period: x.month, knowledgeLearners: x.knowledgeLearners ?? 0, avgKnowledge: x.avgKnowledge ?? null }));
+  const { rows } = carryKnowledge(asPeriods(withNow), asPeriods(saved));
+  return withNow.map((m, i) => ({ ...m, knowledgeLearners: rows[i].knowledgeLearners, avgKnowledge: rows[i].avgKnowledge }));
+}

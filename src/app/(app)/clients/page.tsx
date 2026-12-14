@@ -31,7 +31,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
   const rows: TableRow[] = everyone.length === 0 ? [] : [
     ...view.clients.map((c) => ({
       id: c.client.id,
-      href: `/clients/${c.client.id}?period=${p}`,
+      href: `/clients/${c.client.id}`,
       cells: {
         name: { v: c.client.name }, industry: { v: c.client.industry }, csm: { v: c.client.csmName },
         users: { v: c.current.registeredUsers, node: fmtNumber(c.current.registeredUsers) },
@@ -42,7 +42,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
       },
     })),
     ...view.noDataClients.map((c) => ({
-      id: c.id, href: `/clients/${c.id}?period=${p}`,
+      id: c.id, href: `/clients/${c.id}`,
       cells: {
         name: { v: c.name }, industry: { v: c.industry }, csm: { v: c.csmName }, users: { v: null }, engagement: { v: null }, health: { v: null },
         risk: { v: riskLabel("unknown"), node: <RiskBadge risk="unknown" /> },
@@ -50,7 +50,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
       },
     })),
     ...sfOnly.map((c) => ({
-      id: c.id, href: `/clients/${c.id}?period=${p}`,
+      id: c.id, href: `/clients/${c.id}`,
       cells: {
         name: { v: c.name }, industry: { v: c.industry }, csm: { v: c.csmName }, users: { v: null }, engagement: { v: null }, health: { v: null },
         risk: { v: "Salesforce Only", node: <SalesforceOnlyBadge /> },

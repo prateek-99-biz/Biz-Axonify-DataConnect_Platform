@@ -32,6 +32,22 @@ const SCORED = "current_score IS NOT NULL AND baseline_score IS NOT NULL"; // SD
 /** A topic level counts as complete at Graduate or Expert (Expert is above Graduate). */
 const COMPLETE = (alias = "") => `LOWER(${alias}topic_progress) IN ('graduate', 'expert')`;
 
+/**
+ * Knowledge the way AdminZone's Knowledge Summary works it out (Current Topics, Active Users, no archived content):
+ * correct answers ÷ answered questions over every user-topic-level record, as a percentage. Averaging each record's score
+ * instead weighs a level answered twice like one answered two hundred times; on 2026-12-14 that read jlearning 82.9%
+ * against AdminZone's 83.9%, while this reads 83.88% (baseline 70.58%, "+13 points"). Checked against NFXP and Emirates too.
+ * Grouped by tenant plus `extra` (for example the topic), as `avg_baseline` and `avg_current`.
+ */
+const ANSWER_KNOWLEDGE = (t: T, extra: string[] = []) => `
+      SELECT p.tenant_id${extra.map((c) => `, p.${c}`).join("")},
+        100 * SAFE_DIVIDE(SUM(p.baseline_correct_questions), SUM(p.baseline_answered_questions)) AS avg_baseline,
+        100 * SAFE_DIVIDE(SUM(p.current_correct_questions), SUM(p.current_answered_questions)) AS avg_current
+      FROM ${t("content_user_topic_progress")} p
+      JOIN ${t("foundation_user")} u ON u.tenant_id = p.tenant_id AND u.id = p.user_id
+      WHERE p.${TENANT} AND p.is_active = TRUE AND u.status = 'Active'
+      GROUP BY p.tenant_id${extra.map((c) => `, p.${c}`).join("")}`;
+
 export const QUERIES = {
   clients: (t: T) => `SELECT id, name FROM ${t("tenant")} WHERE id IN UNNEST(@tenants)`,
 
@@ -64,12 +80,8 @@ export const QUERIES = {
       WHERE ${TENANT} AND ${ACTIVE_LEARNER} AND ${SCORED}
       GROUP BY tenant_id, employee_id
     ),
-    -- Axonify's Knowledge Summary averages every user-topic-level score, not each learner's average
-    score_rows AS (
-      SELECT tenant_id, AVG(baseline_score) AS avg_baseline, AVG(current_score) AS avg_current
-      FROM ${t("analytics_SDE_topic_progress")}
-      WHERE ${TENANT} AND ${ACTIVE_LEARNER} AND ${SCORED}
-      GROUP BY tenant_id
+    -- Axonify's Knowledge Summary: correct answers ÷ answered questions (see ANSWER_KNOWLEDGE)
+    score_rows AS (${ANSWER_KNOWLEDGE(t)}
     ),
     sde AS (
       SELECT lk.tenant_id,
@@ -110,11 +122,13 @@ export const QUERIES = {
     sde AS (
       SELECT tenant_id, CAST(topic_id AS STRING) AS topic_key,
         ANY_VALUE(topic) AS topic_name, ANY_VALUE(subject) AS subject, ANY_VALUE(category) AS category,
-        COUNT(DISTINCT employee_id) AS learners,
-        AVG(baseline_score) AS avg_baseline, AVG(current_score) AS avg_current
+        COUNT(DISTINCT employee_id) AS learners
       FROM ${t("analytics_SDE_topic_progress")}
       WHERE ${TENANT} AND topic_id IS NOT NULL AND current_score IS NOT NULL
       GROUP BY tenant_id, topic_key
+    ),
+    -- Knowledge per topic as AdminZone's Knowledge Summary rows: correct ÷ answered
+    topic_knowledge AS (${ANSWER_KNOWLEDGE(t, ["topic_id"])}
     ),
     progress AS (
       SELECT tenant_id, topic_id AS topic_internal_id,
@@ -164,7 +178,7 @@ export const QUERIES = {
     SELECT tb.tenant_id, tb.topic_key,
       COALESCE(sde.topic_name, CONCAT('Topic ', tb.topic_key)) AS topic_name,
       sde.subject, sde.category,
-      sde.avg_baseline, sde.avg_current,
+      tk.avg_baseline, tk.avg_current,
       COALESCE(sde.learners, 0) AS audience,
       p.completion AS completion,
       COALESCE(g.target_groups, 0) AS target_groups,
@@ -173,6 +187,7 @@ export const QUERIES = {
       FORMAT_DATE('%Y-%m-%d', DATE(tb.create_date)) AS created_at
     FROM topic_base tb
     LEFT JOIN sde ON tb.tenant_id = sde.tenant_id AND tb.topic_key = sde.topic_key
+    LEFT JOIN topic_knowledge tk ON tb.tenant_id = tk.tenant_id AND tb.topic_internal_id = tk.topic_id
     LEFT JOIN progress p ON tb.tenant_id = p.tenant_id AND tb.topic_internal_id = p.topic_internal_id
     LEFT JOIN questions q ON tb.tenant_id = q.tenant_id AND tb.topic_internal_id = q.topic_internal_id
     LEFT JOIN modules m ON tb.tenant_id = m.tenant_id AND tb.topic_internal_id = m.topic_internal_id
@@ -494,6 +509,8 @@ export const QUERIES = {
       part("events", "event_user_enrollment", "create_date", "COUNT(DISTINCT user_id) AS event_attendees", "delete_date IS NULL AND attended = TRUE"),
     ];
     const measures: [cte: string, cols: string[]][] = [
+      ["registered", ["registered_users"]],
+      ["retained", ["retained_users"]],
       ["time_spent", ["learning_seconds"]],
       ["max_q", ["max_queries", "max_users", "max_rated", "max_negative"]],
       ["max_grounded", ["max_grounded"]],
@@ -515,9 +532,30 @@ export const QUERIES = {
       SELECT tenant_id, FORMAT_DATE('%Y-%m', month) AS month,
         COUNT(DISTINCT IF(${ACTIVE_USER()}, user_id, NULL)) AS active_users,
         COUNT(DISTINCT IF(${ACTIVE_USER()} AND COALESCE(total_sessions_30_day, 0) > 0, user_id, NULL)) AS logged_in_users,
-        COUNT(DISTINCT IF(${ACTIVE_USER()} AND COALESCE(training_sessions_30_day, 0) > 0, user_id, NULL)) AS training_users
+        COUNT(DISTINCT IF(${ACTIVE_USER()} AND COALESCE(training_sessions_30_day, 0) > 0, user_id, NULL)) AS training_users,
+        SUM(IF(${ACTIVE_USER()}, COALESCE(total_sessions_30_day, 0), 0)) AS sessions
       FROM ${t("foundation_user_monthly_participation")}
       WHERE ${TENANT} AND month >= ${SINCE}
+      GROUP BY 1, 2
+    ),
+    -- Each month's row is Axonify's snapshot at the month's end; the current month's is refreshed daily and covers the
+    -- last 30 days. Registered = on the books at the month's end (created by then, not deleted by then): for the current
+    -- month that is AdminZone's user list today.
+    registered AS (
+      SELECT b.tenant_id, b.month, COUNT(u.id) AS registered_users
+      FROM (SELECT DISTINCT tenant_id, month FROM base) b
+      JOIN ${t("foundation_user")} u ON u.tenant_id = b.tenant_id
+        AND DATE(u.create_date) <= LAST_DAY(PARSE_DATE('%Y-%m', b.month))
+        AND (u.delete_date IS NULL OR DATE(u.delete_date) > LAST_DAY(PARSE_DATE('%Y-%m', b.month)))
+      GROUP BY 1, 2
+    ),
+    -- Active this month and also active the month before (numerator of monthly retention).
+    retained AS (
+      SELECT cur.tenant_id, FORMAT_DATE('%Y-%m', cur.month) AS month, COUNT(DISTINCT cur.user_id) AS retained_users
+      FROM ${t("foundation_user_monthly_participation")} cur
+      JOIN ${t("foundation_user_monthly_participation")} prev ON prev.tenant_id = cur.tenant_id AND prev.user_id = cur.user_id
+        AND prev.month = DATE_SUB(cur.month, INTERVAL 1 MONTH)
+      WHERE cur.${TENANT} AND cur.month >= ${SINCE} AND ${ACTIVE_USER("cur.")} AND ${ACTIVE_USER("prev.")}
       GROUP BY 1, 2
     ),
     -- Questions whose answer cited at least one page, topic, module or file from the client's own content.
@@ -528,7 +566,7 @@ export const QUERIES = {
       WHERE q.${TENANT} AND DATE(q.create_date) >= ${SINCE}
       GROUP BY 1, 2
     ),${parts.join(",")}
-    SELECT base.tenant_id, base.month, base.active_users, base.logged_in_users, base.training_users,
+    SELECT base.tenant_id, base.month, base.active_users, base.logged_in_users, base.training_users, base.sessions,
       ${measures.flatMap(([cte, cols]) => cols.map((c) => `COALESCE(${cte}.${c}, 0) AS ${c}`)).join(",\n      ")}
     FROM base
     ${measures.map(([cte]) => `LEFT JOIN ${cte} ON ${cte}.tenant_id = base.tenant_id AND ${cte}.month = base.month`).join("\n    ")}`;
@@ -536,19 +574,35 @@ export const QUERIES = {
 
   /**
    * Quarterly client rows for the portfolio (registered, active, training, retained, sessions, knowledge snapshot).
-   * Registered = on the books at any point in the quarter (created by its end, not removed before its start). Counting
-   * only users still present on the last day dropped people who were active and then left within the quarter, which
-   * pushed engagement above 100% (chalhoubgroup 2026-Q3 showed 109%).
+   * Registered = on the books at the end of the quarter (created by then and not deleted by then), so a quarter in
+   * progress shows what AdminZone's user list shows today (jlearning 2026-12-14: 8,972, suspended users included).
+   * Active and training users are counted among those same people, so Active Accounts cannot pass 100%: counting
+   * leavers among the active but not the registered once read chalhoubgroup 2026-Q3 at 109%.
    */
   clientPeriod: (t: T) => `
-    WITH uq AS (
+    WITH users AS (
+      SELECT tenant_id, id AS user_id, DATE(create_date) AS created, DATE(delete_date) AS deleted
+      FROM ${t("foundation_user")}
+      WHERE ${TENANT}
+    ),
+    uq_all AS (
       SELECT tenant_id, user_id, DATE_TRUNC(month, QUARTER) AS quarter_start,
-        LOGICAL_OR(COALESCE(user_is_active, FALSE)) AS is_active,
-        LOGICAL_OR(COALESCE(user_is_active, FALSE) AND COALESCE(training_sessions_30_day, 0) > 0) AS is_training,
+        LOGICAL_OR(COALESCE(user_is_active, FALSE)) AS was_active,
+        LOGICAL_OR(COALESCE(user_is_active, FALSE) AND COALESCE(training_sessions_30_day, 0) > 0) AS trained,
         SUM(COALESCE(total_sessions_30_day, 0)) AS sessions
       FROM ${t("foundation_user_monthly_participation")}
       WHERE ${TENANT}
       GROUP BY tenant_id, user_id, quarter_start
+    ),
+    -- Someone deleted by the end of the quarter is no longer on the books, so is not counted as active or training either.
+    uq AS (
+      SELECT a.tenant_id, a.user_id, a.quarter_start, a.sessions,
+        a.was_active AND on_books AS is_active,
+        a.trained AND on_books AS is_training
+      FROM (
+        SELECT a.*, (u.deleted IS NULL OR u.deleted > LAST_DAY(a.quarter_start, QUARTER)) AS on_books
+        FROM uq_all a LEFT JOIN users u ON u.tenant_id = a.tenant_id AND u.user_id = a.user_id
+      ) a
     ),
     q AS (
       SELECT tenant_id, quarter_start, COUNTIF(is_active) AS active_users, COUNTIF(is_training) AS training_users, SUM(sessions) AS sessions
@@ -556,10 +610,9 @@ export const QUERIES = {
     ),
     registered AS (
       SELECT q.tenant_id, q.quarter_start, COUNT(*) AS registered_users
-      FROM q JOIN ${t("foundation_user")} u ON u.tenant_id = q.tenant_id
-        AND DATE(u.create_date) <= LAST_DAY(q.quarter_start, QUARTER)
-        AND (u.terminate_date IS NULL OR DATE(u.terminate_date) >= q.quarter_start)
-        AND (u.delete_date IS NULL OR DATE(u.delete_date) >= q.quarter_start)
+      FROM q JOIN users u ON u.tenant_id = q.tenant_id
+        AND u.created <= LAST_DAY(q.quarter_start, QUARTER)
+        AND (u.deleted IS NULL OR u.deleted > LAST_DAY(q.quarter_start, QUARTER))
       GROUP BY q.tenant_id, q.quarter_start
     ),
     retained AS (
@@ -569,11 +622,16 @@ export const QUERIES = {
       WHERE cur.is_active AND prev.is_active
       GROUP BY cur.tenant_id, cur.quarter_start
     ),
-    knowledge AS (
-      SELECT tenant_id, COUNT(DISTINCT employee_id) AS learners, AVG(current_score) AS avg_current
+    learners AS (
+      SELECT tenant_id, COUNT(DISTINCT employee_id) AS learners
       FROM ${t("analytics_SDE_topic_progress")}
       WHERE ${TENANT} AND ${ACTIVE_LEARNER} AND current_score IS NOT NULL
       GROUP BY tenant_id
+    ),
+    answers AS (${ANSWER_KNOWLEDGE(t)}
+    ),
+    knowledge AS (
+      SELECT l.tenant_id, l.learners, a.avg_current FROM learners l LEFT JOIN answers a USING (tenant_id)
     ),
     latest AS (SELECT MAX(quarter_start) AS quarter_start FROM q)
     SELECT q.tenant_id,

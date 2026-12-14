@@ -112,6 +112,16 @@ export interface ClientMonthRow {
   programActiveUsers?: number;
   programLoggedInUsers?: number;
   programTrainingUsers?: number;
+  /**
+   * For Client 360's month view (see monthPeriodRows). Registered = on the books at the month's end (not deleted by then);
+   * retained = active this month and the month before; sessions = sessions in the month's 30-day window. Knowledge is
+   * Axonify's current snapshot, so only the month it was captured in has it (kept for that month on later refreshes).
+   */
+  registeredUsers?: number;
+  retainedUsers?: number;
+  sessions?: number;
+  knowledgeLearners?: number;
+  avgKnowledge?: number | null;
 }
 
 export interface TeamNode {

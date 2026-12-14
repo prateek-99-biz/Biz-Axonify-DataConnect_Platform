@@ -143,6 +143,11 @@ function monthRowsFor(c: (typeof CLIENTS)[number]): ClientMonthRow[] {
         chatUsers, chatMessages: chatUsers * Math.round(3 + r() * 20), communityUsers: share(5), discoverUsers: share(6),
         taskUsers, tasksCompleted: taskUsers * Math.round(1 + r() * 8), formUsers, formsSubmitted: formUsers * Math.round(1 + r() * 4),
         eventAttendees: share(9),
+        // Client 360's month view, from the quarter's own figures (no extra random draws, so the rows above stay the same).
+        registeredUsers: Math.max(active, Math.round(q.registeredUsers * (active / Math.max(1, q.activeUsers)))),
+        retainedUsers: Math.round(active * Math.min(0.97, q.previousActiveUsers ? q.retainedUsers / q.previousActiveUsers : 0.9)),
+        sessions: Math.round(q.sessions / 3),
+        knowledgeLearners: q.knowledgeLearners, avgKnowledge: q.avgKnowledge,
       });
     }
   }

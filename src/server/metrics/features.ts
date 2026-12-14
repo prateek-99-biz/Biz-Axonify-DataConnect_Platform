@@ -12,7 +12,8 @@ import type { BasisGap, UserBasis } from "./basis";
 
 export { parseUserBasis, type BasisGap, type UserBasis } from "./basis";
 
-type CountKey = Exclude<keyof ClientMonthRow, "clientId" | "month" | "programActiveUsers" | "programLoggedInUsers" | "programTrainingUsers">;
+type CountKey = Exclude<keyof ClientMonthRow, "clientId" | "month" | "programActiveUsers" | "programLoggedInUsers" | "programTrainingUsers"
+  | "registeredUsers" | "retainedUsers" | "sessions" | "knowledgeLearners" | "avgKnowledge">;
 
 /** True when a month has the training-program counts (a refresh after migration 0008). */
 const hasProgramCounts = (r: ClientMonthRow) => (r.programActiveUsers ?? 0) > 0;
@@ -100,8 +101,9 @@ export type MonthTotals = Record<CountKey, number> & { months: number };
 /** Below this many Max ratings, the helpful share is not shown: 2 of 3 is not "67% helpful". */
 export const MIN_MAX_RATINGS = 10;
 
-/** Calendar months covered by a quarter or a year, as YYYY-MM. */
+/** Calendar months covered by a month, a quarter or a year, as YYYY-MM. */
 export function monthsIn(p: Period): string[] {
+  if (p.month != null) return [`${p.year}-${String(p.month).padStart(2, "0")}`];
   const first = p.quarter ? (p.quarter - 1) * 3 : 0;
   const n = p.quarter ? 3 : 12;
   return Array.from({ length: n }, (_, i) => `${p.year}-${String(first + i + 1).padStart(2, "0")}`);
@@ -234,4 +236,42 @@ export function featuresByQuarter(rows: ClientMonthRow[]): Map<string, { used: n
 export function growth(current: number | null, before: number | null): number | null {
   if (current == null || before == null || before <= 0) return null;
   return (current - before) / before;
+}
+
+/** The month before a YYYY-MM month. */
+export const previousMonth = (m: string) => {
+  const [y, mo] = m.split("-").map(Number);
+  return mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, "0")}`;
+};
+
+/**
+ * Client 360's month view: one period row per client per month (period "2026-12"), so aggregate() and derive() give the
+ * same metrics for a month as for a quarter. Retention compares a month with the month before, features used are the
+ * month's own, and participation is the month's training ÷ active users. Rows saved before the month columns existed
+ * (registered 0) leave registered at the active count and retention empty rather than invent them.
+ * Feature use is counted by calendar month, so a month not yet over (`inProgress`, the month of the last refresh) has
+ * only part of it while its user counts cover 30 days: its feature adoption is left out rather than read low.
+ */
+export function monthPeriodRows(months: ClientMonthRow[], inProgress: string | null = null): ClientPeriodRow[] {
+  const byKey = new Map(months.map((m) => [`${m.clientId}|${m.month}`, m]));
+  return months.map((m) => {
+    const filled = (m.registeredUsers ?? 0) > 0;
+    const prev = filled ? byKey.get(`${m.clientId}|${previousMonth(m.month)}`) : undefined;
+    return {
+      clientId: m.clientId,
+      period: m.month,
+      registeredUsers: Math.max(m.registeredUsers ?? 0, m.activeUsers),
+      activeUsers: m.activeUsers,
+      trainingUsers: m.trainingUsers,
+      knowledgeLearners: m.knowledgeLearners ?? 0,
+      avgKnowledge: m.avgKnowledge ?? null,
+      retainedUsers: prev ? m.retainedUsers ?? 0 : 0,
+      previousActiveUsers: prev?.activeUsers ?? 0,
+      sessions: m.sessions ?? 0,
+      featuresAvailable: m.month === inProgress ? 0 : FEATURES.length,
+      featuresUsed: m.month === inProgress ? 0 : usageFor([m], [m.month]).featuresUsed,
+      monthActiveSum: m.activeUsers,
+      monthTrainingSum: m.trainingUsers,
+    };
+  });
 }

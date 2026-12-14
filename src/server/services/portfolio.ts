@@ -64,7 +64,8 @@ export function buildPortfolio(clients: ClientSummary[], rows: ClientPeriodRow[]
   const kpis: KpiSet = { current: aggregate(scopedRows, cur), previous: aggregate(scopedRows, prev), yearAgo: aggregate(scopedRows, ya) };
 
   const endQ = f.period.quarter ? f.period : { year: f.period.year, quarter: 4 as const };
-  const allQ = [...new Set(scopedRows.map((r) => r.period))].sort();
+  // The quarterly trend; month rows (Client 360's month view) have no place in it.
+  const allQ = [...new Set(scopedRows.map((r) => r.period))].filter((p) => p.includes("-Q")).sort();
   const startKey = allQ.find((q) => q >= `${endQ.year - 2}-Q1`) ?? allQ[0];
   const trendKeys = startKey ? quarterRange({ year: Number(startKey.slice(0, 4)), quarter: Number(startKey.slice(6)) as 1 }, endQ) : [];
   const trend = trendKeys

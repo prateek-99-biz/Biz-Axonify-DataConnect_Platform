@@ -63,8 +63,11 @@ async function main() {
          COUNT(DISTINCT IF(user_is_active AND training_sessions_30_day > 0, user_id, NULL)) AS training
        FROM ${P("foundation_user_monthly_participation")}
        WHERE tenant_id IN UNNEST(@t) AND month >= DATE_SUB(DATE_TRUNC(CURRENT_DATE(), MONTH), INTERVAL 2 MONTH) GROUP BY 1, 2`),
-    q(`SELECT tenant_id, AVG(current_score) AS cur, AVG(baseline_score) AS base FROM ${P("analytics_SDE_topic_progress")}
-       WHERE tenant_id IN UNNEST(@t) AND LOWER(user_status) = 'active' AND current_score IS NOT NULL AND baseline_score IS NOT NULL GROUP BY 1`),
+    // AdminZone's Knowledge Summary: correct answers ÷ answered questions, current topics, active users.
+    q(`SELECT p.tenant_id, 100 * SUM(p.current_correct_questions) / SUM(p.current_answered_questions) AS cur,
+         100 * SUM(p.baseline_correct_questions) / SUM(p.baseline_answered_questions) AS base
+       FROM ${P("content_user_topic_progress")} p JOIN ${P("foundation_user")} u ON u.tenant_id = p.tenant_id AND u.id = p.user_id
+       WHERE p.tenant_id IN UNNEST(@t) AND p.is_active = TRUE AND u.status = 'Active' GROUP BY 1`),
     q(`SELECT tenant_id, COUNT(*) AS n FROM ${P("content_user_topic_progress")}
        WHERE tenant_id IN UNNEST(@t) AND is_active = TRUE AND question_level IN (1, 2, 3)
          AND LOWER(topic_progress) IN ('not started', 'beginner', 'intermediate', 'graduate', 'expert') GROUP BY 1`),
