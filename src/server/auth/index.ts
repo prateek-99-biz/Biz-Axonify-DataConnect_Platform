@@ -6,6 +6,7 @@ import { cached, clearCache, PROFILE_TTL_MS } from "@/server/cache";
 import { devLoginEnabled } from "@/server/env";
 import { supabaseConfigured, supabaseServer } from "@/lib/supabase/server";
 import { parseRole, seedRole, type Role } from "./rbac";
+import { dataServiceDown, isDatabaseUnreachable } from "@/lib/service-errors";
 
 export const DEV_COOKIE = "ci_dev_user";
 
@@ -45,8 +46,21 @@ export const auth = cache(async (): Promise<Session | null> => {
   return row.active ? { user: { id: row.id, email: row.email, name: row.name, role: row.role, clientId: row.clientId } } : null;
 });
 
-/** Creates the profile on first sight. After that the stored role (managed in Settings) wins; ADMIN_EMAILS and the company domain only seed the first role. */
+/**
+ * Every page asks for the profile first, so this is where an unreachable database shows. It is passed on marked, so the
+ * error page says the data service is down instead of showing a bare reference.
+ */
 async function upsertProfile(id: string, email: string, name: string | null, initialRole: Role) {
+  try {
+    return await upsertProfileOnce(id, email, name, initialRole);
+  } catch (e) {
+    if (isDatabaseUnreachable(e)) throw dataServiceDown(e);
+    throw e;
+  }
+}
+
+/** Creates the profile on first sight. After that the stored role (managed in Settings) wins; ADMIN_EMAILS and the company domain only seed the first role. */
+async function upsertProfileOnce(id: string, email: string, name: string | null, initialRole: Role) {
   const existing = await cached(`user:${id}`, PROFILE_TTL_MS, () => db.appUser.findUnique({ where: { id } }));
   if (existing) {
     // An invited person's profile is created before they sign in; the first sign-in is what ends "invited".

@@ -4,27 +4,46 @@ import { supabaseConfigured, supabaseServer } from "@/lib/supabase/server";
 import { DEV_COOKIE } from "@/server/auth";
 import { parseRole } from "@/server/auth/rbac";
 import { devLoginEnabled } from "@/server/env";
-import { Button, CALLOUT_CRITICAL, Card, Input, Select } from "@/components/ui/primitives";
+import { Button, Card, Input, Select } from "@/components/ui/primitives";
 import { ThemeToggle } from "@/components/shell/theme-toggle";
-import { AuthLink } from "@/components/auth/auth-card";
-import { SubmitButton } from "@/components/ui/submit-button";
 import { HashSession } from "@/components/auth/hash-session";
 import { BizMark, BrandLogo } from "@/components/brand/brand-logo";
-import { cn } from "@/lib/utils";
 import { safeCallbackUrl } from "@/lib/safe-redirect";
+import { SignInForm, type SignInState } from "@/components/auth/sign-in-form";
+import { isSignInProblem, signInProblem, SIGN_IN_MESSAGES } from "@/lib/sign-in-errors";
+import { isDatabaseUnreachable } from "@/lib/service-errors";
+import { logAuthError } from "@/server/auth/log";
+import { db } from "@/server/db";
 
 export default async function SignIn({ searchParams }: { searchParams: Promise<{ callbackUrl?: string; error?: string }> }) {
   const sp = await searchParams;
   const callbackUrl = safeCallbackUrl(sp.callbackUrl, "/");
 
-  async function login(form: FormData) {
+  /** Answers a failed try with its cause and the typed email (never the password); success goes on to the page asked for. */
+  async function login(_prev: SignInState, form: FormData): Promise<SignInState> {
     "use server";
     const email = String(form.get("email") ?? "").trim();
     const password = String(form.get("password") ?? "");
-    if (!supabaseConfigured()) redirect("/signin?error=config");
+    const fail = (problem: keyof typeof SIGN_IN_MESSAGES): SignInState => ({ error: SIGN_IN_MESSAGES[problem], email });
+    if (!supabaseConfigured()) return fail("config");
     const sb = await supabaseServer();
-    const { error } = await sb.auth.signInWithPassword({ email, password });
-    if (error) redirect("/signin?error=invalid");
+    const result = await sb.auth.signInWithPassword({ email, password }).catch(() => null);
+    if (!result) return fail("service");
+    if (result.error) {
+      logAuthError("sign-in", result.error);
+      return fail(signInProblem(result.error));
+    }
+    // A person switched off in Settings would otherwise be sent straight back here with no reason given.
+    try {
+      const profile = await db.appUser.findUnique({ where: { id: result.data.user.id }, select: { active: true } });
+      if (profile && !profile.active) {
+        await sb.auth.signOut();
+        return fail("inactive");
+      }
+    } catch (e) {
+      // Database out of reach: carry on, and the next page explains the outage.
+      if (!isDatabaseUnreachable(e)) throw e;
+    }
     redirect(callbackUrl);
   }
 
@@ -39,11 +58,8 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
     redirect(role === "CLIENT" ? "/qbr" : callbackUrl);
   }
 
-  const errors: Record<string, string> = {
-    invalid: "Sign-in failed. Check your email and password.",
-    config: "Supabase is not configured on the server (NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY).",
-    link: "That link has expired or was already used. Request a new one with Forgot Password.",
-  };
+  // Messages other pages send here in the address bar; only known ones are shown.
+  const initialError = sp.error ? SIGN_IN_MESSAGES[isSignInProblem(sp.error) ? sp.error : "invalid"] : null;
 
   return (
     <main className="relative flex min-h-screen items-center justify-center p-4">
@@ -52,17 +68,8 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
         <BrandLogo size={64} />
         <h1 className="mt-4 text-xl font-bold tracking-tight">Biz Customer Intelligence</h1>
         <p className="mt-1 text-sm text-slate-500">Sign in with your account.</p>
-        {sp.error && <p role="alert" className={cn("glass mt-3 !rounded-xl px-3 py-2 text-xs", CALLOUT_CRITICAL)}>{errors[sp.error] ?? errors.invalid}</p>}
         <HashSession passive />
-        <form action={login} className="mt-5 space-y-2">
-          <Input name="email" type="email" aria-label="Email" placeholder="Email" autoComplete="username" required />
-          <Input name="password" type="password" aria-label="Password" placeholder="Password" autoComplete="current-password" required />
-          <SubmitButton variant="primary" className="w-full" pendingText="Signing in…">Sign in</SubmitButton>
-          <p className="flex items-center justify-between pt-1 text-xs text-slate-500">
-            <AuthLink href="/forgot-password">Forgot password?</AuthLink>
-            <span>New here? <AuthLink href="/signup">Create an account</AuthLink></span>
-          </p>
-        </form>
+        <SignInForm action={login} initialError={initialError} />
         {devLoginEnabled() && (
           <form action={dev} className="mt-6 space-y-2 border-t hairline pt-4">
             <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">Development login (disabled in production)</p>

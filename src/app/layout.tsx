@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { themeInitScript } from "@/lib/theme";
+import { VersionGuard } from "@/components/shell/version-guard";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -23,7 +24,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
-      <body className="font-sans">{children}</body>
+      <body className="font-sans">{children}<VersionGuard /></body>
     </html>
   );
 }
