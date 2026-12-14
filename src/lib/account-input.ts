@@ -1,3 +1,5 @@
+import { STAFF_DOMAIN } from "@/server/auth/rbac";
+
 /** Checks for the email and password fields on the sign-up, invite and set-password forms. Each returns a message, or null when fine. */
 export const MIN_PASSWORD = 10;
 
@@ -7,8 +9,14 @@ export function emailProblem(email: string): string | null {
   return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) && email.length <= 254 ? null : "Enter a valid email address.";
 }
 
+export const STAFF_ONLY = `Create an Account is for ${STAFF_DOMAIN} staff. Anyone else needs an invitation from a Biz Group administrator.`;
+
+/** Open sign-up is for staff only; everyone else is invited from Settings, where an admin links them to their client. */
+export const staffOnlyProblem = (email: string): string | null => (email.endsWith(STAFF_DOMAIN) ? null : STAFF_ONLY);
+
 const KNOWN_PROBLEMS = new Set([
   "Enter a valid email address.",
+  STAFF_ONLY,
   `Use at least ${MIN_PASSWORD} characters.`,
   "Use both letters and numbers.",
   "The two passwords do not match.",

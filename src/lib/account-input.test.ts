@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { emailProblem, knownProblem, normalizeEmail, passwordProblem } from "./account-input";
+import { emailProblem, knownProblem, normalizeEmail, passwordProblem, STAFF_ONLY, staffOnlyProblem } from "./account-input";
 
 describe("emailProblem", () => {
   it("accepts ordinary addresses", () => {
@@ -27,5 +27,16 @@ describe("passwordProblem", () => {
     expect(passwordProblem("abcdefghijk", "abcdefghijk")).toMatch(/letters and numbers/);
     expect(passwordProblem("1234567890", "1234567890")).toMatch(/letters and numbers/);
     expect(passwordProblem("abcdefgh12", "abcdefgh13")).toMatch(/match/);
+  });
+});
+
+describe("staffOnlyProblem", () => {
+  it("lets staff create an account and tells anyone else to ask for an invitation", () => {
+    expect(staffOnlyProblem("someone@bizgroup.ae")).toBeNull();
+    expect(staffOnlyProblem("someone@gmail.com")).toBe(STAFF_ONLY);
+    expect(staffOnlyProblem("someone@bizgroup.ae.evil.com")).toBe(STAFF_ONLY);
+  });
+  it("is a message the sign-up page may show from the address bar", () => {
+    expect(knownProblem(STAFF_ONLY)).toBe(STAFF_ONLY);
   });
 });

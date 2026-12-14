@@ -6,7 +6,8 @@ export const SIGN_IN_MESSAGES = {
   service: "The sign-in service can't be reached right now. Try again in a minute.",
   inactive: "Your access to this platform has been switched off. Ask an administrator if you need it back.",
   config: "Sign-in is not set up on this server (NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY).",
-  link: "That link has expired or was already used. Request a new one with Forgot password.",
+  // A sign-up link opened in another browser, or opened first by a mail scanner, fails here even though it confirmed the address.
+  link: "That link couldn't sign you in: it has expired, was already used, or was opened in a different browser. If it was confirming your email, your address may already be confirmed, so try signing in. Otherwise request a new link with Forgot password.",
 } as const;
 export type SignInProblem = keyof typeof SIGN_IN_MESSAGES;
 

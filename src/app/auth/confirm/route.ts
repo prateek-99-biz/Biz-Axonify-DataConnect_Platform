@@ -21,6 +21,9 @@ export async function GET(req: NextRequest) {
   const tokenHash = q.get("token_hash");
   const type = q.get("type") as EmailOtpType | null;
 
+  // Supabase reports a used or expired link as ?error=... on the way back.
+  if (q.get("error")) return toLinkPage(req, next, true);
+
   if (code) {
     const { error } = await sb.auth.exchangeCodeForSession(code);
     if (error) logAuthError("email link (code)", error);
@@ -35,5 +38,14 @@ export async function GET(req: NextRequest) {
     to.searchParams.set("next", next);
     return NextResponse.redirect(to);
   }
-  return fail();
+  // No code in the address: Supabase's default invitation links bring the session after the "#", which only the browser
+  // can read. The browser keeps that part through this redirect, and the link page signs the person in from it.
+  return toLinkPage(req, next, false);
+}
+
+function toLinkPage(req: NextRequest, next: string, failed: boolean) {
+  const to = new URL("/auth/link", req.url);
+  to.searchParams.set("next", next);
+  if (failed) to.searchParams.set("failed", "1");
+  return NextResponse.redirect(to);
 }
