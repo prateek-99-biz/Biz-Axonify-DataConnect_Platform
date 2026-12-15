@@ -2,7 +2,8 @@ import "server-only";
 import { cookies } from "next/headers";
 import { getAdapters } from "@/server/data";
 import { USER_BASIS_COOKIE } from "@/server/metrics/basis";
-import { basisGaps, onBasis, parseUserBasis, withMonthlyParticipation, type BasisGap, type UserBasis } from "@/server/metrics/features";
+import { basisGaps, monthPeriodRows, onBasis, parseUserBasis, withMonthlyParticipation, type BasisGap, type UserBasis } from "@/server/metrics/features";
+import { isMonth } from "@/server/metrics/period";
 import { buildInsights, type InsightSet } from "./insights";
 import { loadContext, type LoadedContext, type SearchParams } from "./context";
 
@@ -26,9 +27,12 @@ async function savedBasis(): Promise<string | undefined> {
   }
 }
 
-/** The global context plus monthly feature and Max usage. Health pages still work when the monthly rows are missing. */
-export async function loadInsights(sp: SearchParams): Promise<InsightsResult> {
-  const [loaded, months] = await Promise.all([loadContext(sp), getAdapters().analytics.getClientMonthRows()]);
+/**
+ * The global context plus monthly feature and Max usage. Health pages still work when the monthly rows are missing.
+ * `live` (Alerts): opens on the last 30 days, as loadContext's `live`.
+ */
+export async function loadInsights(sp: SearchParams, opts: { live?: boolean } = {}): Promise<InsightsResult> {
+  const [loaded, months] = await Promise.all([loadContext(sp, opts), getAdapters().analytics.getClientMonthRows()]);
   if (!loaded.ok) return { ok: false, reason: loaded.reason };
   const { ctx } = loaded;
   const raw = months.status === "ok" ? months.data : [];
@@ -37,8 +41,10 @@ export async function loadInsights(sp: SearchParams): Promise<InsightsResult> {
   const fromUrl = Array.isArray(sp.users) ? sp.users[0] : sp.users;
   const basis = programsAvailable ? parseUserBasis(fromUrl ?? (await savedBasis())) : "all";
   const rows = onBasis(raw, basis);
-  // Participation and health follow the same people as the usage figures.
-  const periodRows = basis === "all" ? ctx.rows : withMonthlyParticipation(ctx.rows, rows);
+  // Participation and health follow the same people as the usage figures. A month is read from the monthly rows.
+  const periodRows = isMonth(ctx.filters.period)
+    ? (basis === "all" ? ctx.periodRows : monthPeriodRows(rows, ctx.openMonth))
+    : (basis === "all" ? ctx.rows : withMonthlyParticipation(ctx.rows, rows));
   const insights = buildInsights(ctx.clients, periodRows, rows, ctx.filters.period, ctx.filters.inProgress, { asOf: ctx.asOf, allUserRows: raw });
   const usageReason = months.status !== "ok"
     ? months.reason

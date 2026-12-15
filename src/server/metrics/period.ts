@@ -115,3 +115,32 @@ export function daysCovered(months: Iterable<string>, asOfIso?: string): number 
 
 /** Below this share of the period, a change against the previous period compares a few weeks with a whole one, so it is not flagged. */
 export const MIN_TREND_PROGRESS = 0.5;
+
+/** "14 Dec": the day of a refresh. */
+export function asOfDay(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+}
+
+export interface PeriodOption { value: string; label: string }
+
+export interface PeriodChoices {
+  /** The last 30 days (no `period` in the URL), when there are monthly rows. */
+  live: PeriodOption | null;
+  months: PeriodOption[];
+  quarters: PeriodOption[];
+  years: PeriodOption[];
+}
+
+/**
+ * What the pages that open on the last 30 days (Client 360, the client list, Portfolio, Alerts) offer under Period:
+ * the last 30 days, the 12 months before it, the last 8 quarters and the last 4 years.
+ */
+export function periodChoices(o: { asOf: string; liveMonth: string | null; availableMonths: string[]; availablePeriods: string[] }): PeriodChoices {
+  return {
+    live: o.liveMonth ? { value: "", label: `Last 30 days (to ${asOfDay(o.asOf)})` } : null,
+    months: o.availableMonths.filter((x) => x !== o.liveMonth).reverse().slice(0, 12).map((x) => ({ value: x, label: periodLabel(parsePeriodKey(x, { months: true })!) })),
+    quarters: [...o.availablePeriods].reverse().slice(0, 8).map((x) => ({ value: x, label: periodLabel(parsePeriodKey(x)!) })),
+    years: [...new Set(o.availablePeriods.map((x) => x.slice(0, 4)))].reverse().slice(0, 4).map((y) => ({ value: y, label: `FY ${y}` })),
+  };
+}
+

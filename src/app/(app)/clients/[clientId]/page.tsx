@@ -8,8 +8,9 @@ import { loadContext, type SearchParams } from "@/server/services/context";
 import { buildPortfolio, DECLINE_THRESHOLD } from "@/server/services/portfolio";
 import { buildClientHeadline } from "@/server/services/attention";
 import { aggregate, contributingFactor, delta, lowActivity } from "@/server/metrics/calculations";
-import { isMonth, parsePeriodKey, periodKey, periodLabel, previousPeriod, quartersIn, yearAgo } from "@/server/metrics/period";
+import { isMonth, periodChoices, periodKey, periodLabel, previousPeriod, quartersIn, yearAgo } from "@/server/metrics/period";
 import { quarterOfMonth } from "@/server/metrics/features";
+import { LiveNotice } from "@/components/internal/live-notice";
 import { ClientPeriodPicker } from "@/components/filters/client-period-picker";
 import { Badge, Card, CardHeader, EmptyState, SourceUnavailable } from "@/components/ui/primitives";
 import { KpiCard } from "@/components/ui/kpi";
@@ -101,11 +102,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-3 text-sm">
-        <ClientPeriodPicker value={urlPeriod || !ctx.liveMonth ? periodKey(f.period) : ""}
-          live={ctx.liveMonth ? { value: "", label: `Last 30 days (to ${asOfDay(ctx.asOf)})` } : null}
-          months={ctx.availableMonths.filter((x) => x !== ctx.liveMonth).reverse().slice(0, 12).map((x) => ({ value: x, label: periodLabel(parsePeriodKey(x, { months: true })!) }))}
-          quarters={[...ctx.availablePeriods].reverse().slice(0, 8).map((x) => ({ value: x, label: periodLabel(parsePeriodKey(x)!) }))}
-          years={[...new Set(ctx.availablePeriods.map((x) => x.slice(0, 4)))].reverse().slice(0, 4).map((y) => ({ value: y, label: `FY ${y}` }))} />
+        <ClientPeriodPicker value={urlPeriod || !ctx.liveMonth ? periodKey(f.period) : ""} {...periodChoices(ctx)} />
         <RiskBadge risk={hasData ? m.risk : "unknown"} />
       </div>
     </div>
@@ -140,7 +137,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
     const participationChange = delta(m.participationRate, mPrev.participationRate);
     body = (
       <div className="space-y-4">
-        {live && <p role="note" className="glass !rounded-xl px-4 py-2 text-xs text-slate-600">The last 30 days, as Axonify showed them on the {asOfDay(ctx.asOf)} refresh, compared with the 30 days to the end of {periodLabel(previousPeriod(f.period))}. Choose a quarter or a year under Period for the quarterly view.</p>}
+        {live && <LiveNotice period={f.period} asOf={ctx.asOf} />}
         <PeriodNotice label={label} progress={ctx.progress} asOf={ctx.asOf} />
         <ClientHeadlineCard headline={buildClientHeadline({
           risk: m.risk, health: m.healthScore, healthDeltaPts: delta(m.healthScore, mPrev.healthScore).abs, prevLabel: periodLabel(previousPeriod(f.period)),
@@ -233,11 +230,6 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   // Only this client's own Salesforce row matters here, so the note goes once its real row is imported.
   const sampleNote = <SampleNotice count={isSampleId(client.salesforceAccountId) ? 1 : 0} canRemove={can(user.role, "settings:manage")} />;
   return <div className="space-y-4">{header}{sampleNote}{tabs}{body}</div>;
-}
-
-/** "14 Dec": the day of a refresh. */
-function asOfDay(iso: string) {
-  return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 }
 
 const SF_TABS = [["commercial", "Contract & Renewals"], ["activity", "Notes & Tasks"]] as const;

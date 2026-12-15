@@ -2,7 +2,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { getAdapters } from "@/server/data";
 import type { ClientPeriodRow, ClientSummary, Result, SourceKind } from "@/server/data/ports";
-import { MIN_TREND_PROGRESS, parsePeriodKey, periodProgress, type Period, type PeriodProgress } from "@/server/metrics/period";
+import { isMonth, MIN_TREND_PROGRESS, parsePeriodKey, periodKey, periodProgress, type Period, type PeriodProgress } from "@/server/metrics/period";
 import { monthPeriodRows } from "@/server/metrics/features";
 import type { Filters } from "./portfolio";
 
@@ -21,12 +21,18 @@ export interface LoadedContext {
   progress: PeriodProgress;
   availablePeriods: string[];
   /**
-   * Only with `live`: one row per client per month (period "2026-12"), for Client 360's month view, the months they
+   * Only with `live` or `months`: one row per client per month (period "2026-12"), for the month views, the months they
    * cover, and the latest of them (the last 30 days). Empty when the monthly rows are not available.
    */
   monthRows: ClientPeriodRow[];
   availableMonths: string[];
   liveMonth: string | null;
+  /** The rows the chosen period is read from: the monthly ones for a month, the quarterly ones otherwise. */
+  periodRows: ClientPeriodRow[];
+  /** True when the chosen period is the latest month, Axonify's last 30 days. */
+  isLive: boolean;
+  /** The month of the refresh while it is not over ("2026-12"), whose feature and Max counts are month to date. */
+  openMonth: string | null;
 }
 
 export type ContextResult =
@@ -36,15 +42,17 @@ export type ContextResult =
 /**
  * URL params win, then the persisted cookie, then the latest period that has data.
  *
- * `live` (Client 360): the period comes from the URL only, may be a month, and defaults to the latest month, Axonify's
- * last 30 days, so a CSM opening a client sees how it stands now. A quarter or a year is chosen explicitly on the page.
+ * `live` (Client 360, the client list, Portfolio, Alerts): the period comes from the URL only, may be a month, and
+ * defaults to the latest month, Axonify's last 30 days, so a CSM sees how clients stand now. A quarter or a year is
+ * chosen explicitly. The saved period (the cookie) is left for the pages that review a whole quarter.
+ * `months`: load the monthly rows without changing how the period is picked (the layout, for the filter bar and alerts).
  */
-export async function loadContext(sp: SearchParams, opts: { live?: boolean } = {}): Promise<ContextResult> {
+export async function loadContext(sp: SearchParams, opts: { live?: boolean; months?: boolean } = {}): Promise<ContextResult> {
   const { analytics } = getAdapters();
   const [c, r, mo] = await Promise.all([
     analytics.listClients(),
     analytics.getClientPeriodRows(),
-    opts.live ? analytics.getClientMonthRows().catch(() => null) : Promise.resolve(null),
+    opts.live || opts.months ? analytics.getClientMonthRows().catch(() => null) : Promise.resolve(null),
   ]);
   const bad = [c, r].find((x): x is Extract<Result<unknown>, { status: "unavailable" }> => x.status === "unavailable");
   if (bad) return { ok: false, reason: bad.reason, source: bad.source };
@@ -95,6 +103,9 @@ export async function loadContext(sp: SearchParams, opts: { live?: boolean } = {
       monthRows,
       availableMonths,
       liveMonth,
+      periodRows: isMonth(period) ? monthRows : r.data,
+      isLive: isMonth(period) && periodKey(period) === liveMonth,
+      openMonth,
     },
   };
 }

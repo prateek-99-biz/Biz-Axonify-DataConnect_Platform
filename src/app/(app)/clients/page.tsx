@@ -4,21 +4,26 @@ import { can } from "@/server/auth/rbac";
 import { loadContext, type SearchParams } from "@/server/services/context";
 import { buildPortfolio } from "@/server/services/portfolio";
 import { salesforceOnlyClients } from "@/server/services/salesforce-accounts";
-import { periodKey, periodLabel } from "@/server/metrics/period";
+import { isMonth, periodKey, periodLabel } from "@/server/metrics/period";
 import { Badge, Card, CardHeader, EmptyState, SourceUnavailable } from "@/components/ui/primitives";
 import { RiskBadge } from "@/components/ui/risk-badge";
 import { SalesforceOnlyBadge } from "@/components/internal/salesforce-only";
+import { LiveNotice } from "@/components/internal/live-notice";
 import { DataTable, type TableRow } from "@/components/tables/data-table";
 import { fmtNumber, fmtPct, fmtHealth } from "@/lib/utils";
 import { riskLabel } from "@/lib/labels";
 
 export default async function ClientsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const user = await requirePagePermission("clients:read");
-  const loaded = await loadContext(await searchParams);
+  // Opens on the last 30 days; a quarter or a year is chosen under Period (see loadContext's `live`).
+  const loaded = await loadContext(await searchParams, { live: true });
   if (!loaded.ok) return <SourceUnavailable reason={loaded.reason} />;
   const { ctx } = loaded;
-  const view = buildPortfolio(ctx.clients, ctx.rows, ctx.filters);
+  const view = buildPortfolio(ctx.clients, ctx.periodRows, ctx.filters, ctx.rows);
   const p = periodKey(ctx.filters.period);
+  const label = ctx.isLive ? "the last 30 days" : periodLabel(ctx.filters.period);
+  // Compare works in quarters: from a month it opens on the saved quarter.
+  const compareHref = isMonth(ctx.filters.period) ? "/clients/compare" : `/clients/compare?period=${p}`;
   // Salesforce-only accounts follow the industry filter; picking one Axonify client shows only that client.
   const sfOnly = ctx.filters.client ? [] : (await salesforceOnlyClients()).filter((c) => !ctx.filters.industry || c.industry === ctx.filters.industry);
 
@@ -64,10 +69,11 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
       <div className="flex flex-wrap items-end justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Client Directory</h1>
-          <p className="text-sm text-slate-500">{rows.length} clients{sfOnly.length ? ` (${sfOnly.length} Salesforce only, with no Axonify usage data)` : ""} · metrics for {periodLabel(ctx.filters.period)}</p>
+          <p className="text-sm text-slate-500">{rows.length} clients{sfOnly.length ? ` (${sfOnly.length} Salesforce only, with no Axonify usage data)` : ""} · metrics for {label}</p>
         </div>
-        <Link href={`/clients/compare?period=${p}`} className="text-sm underline">Compare Clients</Link>
+        <Link href={compareHref} className="text-sm underline">Compare Clients</Link>
       </div>
+      {ctx.isLive && <LiveNotice period={ctx.filters.period} asOf={ctx.asOf} />}
       {noneMapped && <p role="note" className="glass !rounded-xl px-4 py-2.5 text-xs text-slate-600">No client is linked to a Salesforce account yet, so CRM mapping is hidden from the table.</p>}
       <Card>
         <CardHeader title="Clients" subtitle="Search and sort; open a client for its 360 profile" />

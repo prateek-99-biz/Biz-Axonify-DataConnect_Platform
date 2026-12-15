@@ -5,11 +5,12 @@ import { loadContext, type SearchParams } from "@/server/services/context";
 import { buildPortfolio } from "@/server/services/portfolio";
 import { buildAttention } from "@/server/services/attention";
 import { delta } from "@/server/metrics/calculations";
-import { periodKey, periodLabel, previousPeriod, yearAgo } from "@/server/metrics/period";
+import { isMonth, periodKey, periodLabel, previousPeriod, yearAgo } from "@/server/metrics/period";
 import { Badge, CALLOUT_WARN, Card, CardHeader, EmptyState, SourceUnavailable } from "@/components/ui/primitives";
 import { DeltaChip, KpiCard, KpiStrip } from "@/components/ui/kpi";
 import { NeedsAttention } from "@/components/dashboard/needs-attention";
 import { PeriodNotice } from "@/components/internal/period-notice";
+import { LiveNotice } from "@/components/internal/live-notice";
 import { SampleNotice } from "@/components/internal/sample-notice";
 import { sampleCount } from "@/server/services/salesforce-accounts";
 import { RiskBadge } from "@/components/ui/risk-badge";
@@ -20,13 +21,18 @@ import { humanize, riskLabel } from "@/lib/labels";
 
 export default async function PortfolioPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const user = await requirePagePermission("portfolio:read");
-  // Both are database reads, so start them together.
-  const [loaded, sample] = await Promise.all([loadContext(await searchParams), sampleCount()]);
+  // Both are database reads, so start them together. Opens on the last 30 days; a quarter or a year is chosen under Period.
+  const [loaded, sample] = await Promise.all([loadContext(await searchParams, { live: true }), sampleCount()]);
   if (!loaded.ok) return <SourceUnavailable reason={loaded.reason} />;
   const { ctx } = loaded;
   const f = ctx.filters;
-  const view = buildPortfolio(ctx.clients, ctx.rows, f);
+  const view = buildPortfolio(ctx.clients, ctx.periodRows, f, ctx.rows);
   const { kpis } = view;
+  const label = ctx.isLive ? "Last 30 days" : periodLabel(f.period);
+  // Compare works in quarters: from a month it opens on the saved quarter.
+  const compareHref = isMonth(f.period) ? "/clients/compare" : `/clients/compare?period=${periodKey(f.period)}`;
+  // Feature use is counted by calendar month, so an unfinished month has no adoption figure and the tile is left out.
+  const adoptionMissing = isMonth(f.period) && kpis.current.featureAdoption == null;
   const prevLabel = periodLabel(previousPeriod(f.period));
   const yaLabel = periodLabel(yearAgo(f.period));
   const attention = buildAttention(view.clients, new Date().toISOString().slice(0, 10), prevLabel);
@@ -36,7 +42,7 @@ export default async function PortfolioPage({ searchParams }: { searchParams: Pr
     return <EmptyState title="No clients match these filters">Clear the client or industry filter to see the portfolio.</EmptyState>;
   }
   if (view.clients.length === 0) {
-    return <EmptyState title={`No data for ${periodLabel(f.period)}`}>None of the {view.scopeClientCount} clients in scope have records for this period. Choose an earlier period.</EmptyState>;
+    return <EmptyState title={`No data for ${label}`}>None of the {view.scopeClientCount} clients in scope have records for this period. Choose an earlier period.</EmptyState>;
   }
 
   const rows: TableRow[] = view.clients.map((c) => ({
@@ -75,7 +81,7 @@ export default async function PortfolioPage({ searchParams }: { searchParams: Pr
   const showAdoption = view.clients.some((c) => c.current.featureAdoption != null);
   const showDriver = view.clients.some((c) => c.topFactor);
   const industryChart =view.industries.map((i) => ({
-    industry: i.industry, [periodLabel(f.period)]: i.current.participationRate, [prevLabel]: i.previous.participationRate,
+    industry: i.industry, [label]: i.current.participationRate, [prevLabel]: i.previous.participationRate,
   }));
 
   return (
@@ -84,7 +90,7 @@ export default async function PortfolioPage({ searchParams }: { searchParams: Pr
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Portfolio Overview</h1>
           <p className="text-sm text-slate-500">
-            {periodLabel(f.period)} · {view.clients.length} client{view.clients.length === 1 ? "" : "s"}
+            {label} · {view.clients.length} client{view.clients.length === 1 ? "" : "s"}
             {f.industry ? ` · ${f.industry}` : ""} · compared with {prevLabel} and {yaLabel}
           </p>
         </div>
@@ -97,10 +103,11 @@ export default async function PortfolioPage({ searchParams }: { searchParams: Pr
         </p>
       )}
 
+      {ctx.isLive && <LiveNotice period={f.period} asOf={ctx.asOf} extra={adoptionMissing ? "Feature adoption is counted by calendar month, so it shows once the month is over." : undefined} />}
       <PeriodNotice label={periodLabel(f.period)} progress={ctx.progress} asOf={ctx.asOf} />
       <SampleNotice count={sample} canRemove={can(user.role, "settings:manage")} />
 
-      <NeedsAttention attention={attention} scopeCount={view.clients.length} periodLabel={periodLabel(f.period)} periodKey={periodKey(f.period)} healthAvailable={kpis.current.healthScore != null} />
+      <NeedsAttention attention={attention} scopeCount={view.clients.length} periodLabel={ctx.isLive ? "the last 30 days" : label} periodKey={ctx.isLive ? null : periodKey(f.period)} healthAvailable={kpis.current.healthScore != null} />
 
       <section aria-label="Headline indicators" className="grid gap-4 sm:grid-cols-3">
         <KpiCard label="Participation" accent="green" value={fmtPct(kpis.current.participationRate)} hint="Training users ÷ active users, average month" vsPrev={delta(kpis.current.participationRate, kpis.previous.participationRate)} vsYear={delta(kpis.current.participationRate, kpis.yearAgo.participationRate)} />
@@ -109,7 +116,7 @@ export default async function PortfolioPage({ searchParams }: { searchParams: Pr
         {kpis.current.healthScore == null && (
           <Card className="flex items-center p-5 sm:col-span-2">
             <p className="text-sm text-slate-600">
-              Knowledge and Health Score are not available for {periodLabel(f.period)}. Axonify keeps only each learner&rsquo;s current score, so they appear for quarters the dashboard has refreshed in. <Link href="/metrics" className="underline">See what the metrics mean</Link>.
+              Knowledge and Health Score are not available for {label}. Axonify keeps only each learner&rsquo;s current score, so they appear for the months and quarters the dashboard has refreshed in. <Link href="/metrics" className="underline">See what the metrics mean</Link>.
             </p>
           </Card>
         )}
@@ -120,7 +127,7 @@ export default async function PortfolioPage({ searchParams }: { searchParams: Pr
         { label: "Active Users", value: fmtNumber(kpis.current.activeUsers), vsPrev: delta(kpis.current.activeUsers, kpis.previous.activeUsers), unit: "pct" },
         { label: "Active Accounts", accent: "orange", note: "Low signal", noteHint: "Active means a live account, so this sits near 100% for most clients. Use Participation instead.", value: fmtPct(kpis.current.engagementRate), vsPrev: delta(kpis.current.engagementRate, kpis.previous.engagementRate) },
         { label: "Retention Rate", value: fmtPct(kpis.current.retentionRate), vsPrev: delta(kpis.current.retentionRate, kpis.previous.retentionRate) },
-        { label: "Feature Adoption", value: fmtPct(kpis.current.featureAdoption), vsPrev: delta(kpis.current.featureAdoption, kpis.previous.featureAdoption) },
+        ...(adoptionMissing ? [] : [{ label: "Feature Adoption", value: fmtPct(kpis.current.featureAdoption), vsPrev: delta(kpis.current.featureAdoption, kpis.previous.featureAdoption) }]),
       ]} />
 
       <div className="grid gap-4 xl:grid-cols-3">
@@ -130,7 +137,7 @@ export default async function PortfolioPage({ searchParams }: { searchParams: Pr
         </Card>
         <Card>
           <CardHeader title="Account Risk" subtitle="Clients by health band (Healthy 75+, Moderate 60+, At Risk 45+)" />
-          {kpis.current.healthScore == null ? <p className="p-4 text-sm text-slate-600">Health bands aren’t available for {periodLabel(f.period)}, because knowledge is only recorded for the latest quarter.</p> : <div className="space-y-2 p-4 text-sm">
+          {kpis.current.healthScore == null ? <p className="p-4 text-sm text-slate-600">Health bands aren’t available for {label}, because knowledge is only recorded for the months and quarters the dashboard has refreshed in.</p> : <div className="space-y-2 p-4 text-sm">
             {([["critical", "Critical"], ["at_risk", "At Risk"], ["moderate", "Moderate"], ["healthy", "Healthy"]] as const).map(([k, l]) => (
               <div key={k} className="flex items-center justify-between"><RiskBadge risk={k} /><span className="tabular-nums">{view.riskCounts[k]} <span className="text-xs text-slate-400">{l}</span></span></div>
             ))}
@@ -141,13 +148,13 @@ export default async function PortfolioPage({ searchParams }: { searchParams: Pr
 
       {showIndustry && (
         <Card>
-          <CardHeader title="Industry Benchmark" subtitle={`Participation by industry, ${periodLabel(f.period)} vs ${prevLabel}`} />
-          <div className="p-4"><CompareBars entities data={industryChart} xKey="industry" series={[{ key: periodLabel(f.period), label: periodLabel(f.period) }, { key: prevLabel, label: prevLabel }]} /></div>
+          <CardHeader title="Industry Benchmark" subtitle={`Participation by industry, ${label} vs ${prevLabel}`} />
+          <div className="p-4"><CompareBars entities data={industryChart} xKey="industry" series={[{ key: label, label }, { key: prevLabel, label: prevLabel }]} /></div>
         </Card>
       )}
 
       <Card>
-        <CardHeader title="Clients" subtitle="Select a client to drill into teams, users and engagement" action={<Link href={`/clients/compare?period=${periodKey(f.period)}`} className="text-xs underline">Compare clients</Link>} />
+        <CardHeader title="Clients" subtitle="Select a client to drill into teams, users and engagement" action={<Link href={compareHref} className="text-xs underline">Compare clients</Link>} />
         <DataTable canExport={canExport} exportName={`portfolio-${periodKey(f.period)}`}
           columns={[
             { key: "name", header: "Client" }, ...(showIndustry ? [{ key: "industry", header: "Industry" }] : []), ...(showCsm ? [{ key: "csm", header: "CSM" }] : []),

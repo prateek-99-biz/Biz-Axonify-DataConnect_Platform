@@ -7,6 +7,7 @@ import { can, ROLE_LABEL } from "@/server/auth/rbac";
 import { ackedAlertKeys } from "@/server/services/alert-acks";
 import { loadContext } from "@/server/services/context";
 import { buildPortfolio, deriveAlerts } from "@/server/services/portfolio";
+import { parsePeriodKey, periodChoices } from "@/server/metrics/period";
 import { Sidebar } from "@/components/shell/sidebar";
 import { MobileNav } from "@/components/shell/mobile-nav";
 import { Breadcrumbs, GlobalSearch, NotificationCentre, ProfileMenu, type NotificationItem } from "@/components/shell/topbar";
@@ -27,15 +28,18 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   // Independent queries: start both so the layout waits for one round trip, not two.
   const [loaded, ackRows] = await Promise.all([
-    loadContext({}),
+    loadContext({}, { months: true }),
     ackedAlertKeys(user.id),
   ]);
   let notifications: NotificationItem[] = [];
   if (loaded.ok) {
     const { ctx } = loaded;
-    const view = buildPortfolio(ctx.clients, ctx.rows, { ...ctx.filters, client: null, industry: null });
+    // The bell shows what the Alerts page opens on: the last 30 days, or the saved period when there are no monthly rows.
+    const live = ctx.liveMonth ? parsePeriodKey(ctx.liveMonth, { months: true }) : null;
+    const period = live ?? ctx.filters.period;
+    const view = buildPortfolio(ctx.clients, live ? ctx.monthRows : ctx.rows, { client: null, industry: null, period, inProgress: live ? false : ctx.filters.inProgress });
     const acked = new Set(ackRows);
-    notifications = deriveAlerts(view, ctx.filters.period).filter((a) => !acked.has(a.key));
+    notifications = deriveAlerts(view, period).filter((a) => !acked.has(a.key));
   }
 
   async function doSignOut() {
@@ -84,6 +88,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                   client: loaded.ctx.filters.client, industry: loaded.ctx.filters.industry,
                   year: loaded.ctx.filters.period.year, quarter: loaded.ctx.filters.period.quarter,
                 },
+                periods: periodChoices(loaded.ctx),
               }}
             />
           </Suspense>

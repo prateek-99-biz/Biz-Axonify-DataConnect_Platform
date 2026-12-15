@@ -6,7 +6,7 @@ import { RiskBadge } from "@/components/ui/risk-badge";
 import type { Attention } from "@/server/services/attention";
 
 /** The first thing on the Portfolio page: how many clients need a conversation, which ones, and why. */
-export function NeedsAttention({ attention, scopeCount, periodLabel, periodKey, healthAvailable = true }: { attention: Attention; scopeCount: number; periodLabel: string; periodKey: string; healthAvailable?: boolean }) {
+export function NeedsAttention({ attention, scopeCount, periodLabel, periodKey, healthAvailable = true }: { attention: Attention; scopeCount: number; periodLabel: string; periodKey: string | null; healthAvailable?: boolean }) {
   const { total, critical, atRisk, declining, items } = attention;
 
   // Knowledge is only recorded for the latest quarter, so an older one has no health score and nobody can be Critical or At Risk.
@@ -75,7 +75,7 @@ export function NeedsAttention({ attention, scopeCount, periodLabel, periodKey, 
           </ul>
           <p className="border-t hairline px-5 py-2.5 text-xs text-slate-500">
             {total > items.length ? `Showing the ${items.length} lowest of ${total}. ` : ""}
-            <Link href={`/clients?period=${periodKey}`} className="underline">See every client</Link>
+            <Link href={periodKey ? `/clients?period=${periodKey}` : "/clients"} className="underline">See every client</Link>
           </p>
         </div>
       </div>

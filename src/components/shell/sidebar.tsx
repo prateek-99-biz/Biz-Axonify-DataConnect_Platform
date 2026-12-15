@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
+import { carriedFilters } from "@/components/filters/filter-scope";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BizMark, BrandLogo } from "@/components/brand/brand-logo";
@@ -15,8 +16,8 @@ const STORAGE_KEY = "ci_nav_collapsed";
 export function Sidebar({ allowed }: { allowed: Permission[] }) {
   const path = usePathname();
   const sp = useSearchParams();
-  // Carry the active filters across navigation.
-  const qs = ["client", "industry", "period"].filter((k) => sp.get(k)).map((k) => `${k}=${encodeURIComponent(sp.get(k)!)}`).join("&");
+  // Carry the active filters across navigation (see carriedFilters for when the period goes along).
+  const hrefFor = (to: string) => { const qs = carriedFilters(sp, path, to); return qs ? `${to}?${qs}` : to; };
   const current = activeHref(path);
 
   const [collapsed, setCollapsed] = useState(false);
@@ -61,7 +62,7 @@ export function Sidebar({ allowed }: { allowed: Permission[] }) {
                     const active = n.href === current;
                     return (
                       <li key={n.href}>
-                        <Link href={qs ? `${n.href}?${qs}` : n.href} aria-current={active ? "page" : undefined} title={`${n.label}: ${n.hint}`}
+                        <Link href={hrefFor(n.href)} aria-current={active ? "page" : undefined} title={`${n.label}: ${n.hint}`}
                           className={cn("group relative flex items-center gap-3 rounded-xl px-[10px] py-2 text-sm transition-all",
                             active
                               ? "bg-gradient-to-r from-brand to-brand-accent font-semibold text-navy shadow-[0_10px_26px_-12px_rgb(var(--brand-accent)/0.9)]"

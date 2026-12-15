@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
+import { carriedFilters } from "@/components/filters/filter-scope";
 import { ChevronDown, Menu } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { activeHref, NAV, NAV_GROUPS } from "./nav";
@@ -12,7 +13,7 @@ import type { Permission } from "@/server/auth/rbac";
 export function MobileNav({ allowed }: { allowed: Permission[] }) {
   const path = usePathname();
   const sp = useSearchParams();
-  const qs = ["client", "industry", "period"].filter((k) => sp.get(k)).map((k) => `${k}=${encodeURIComponent(sp.get(k)!)}`).join("&");
+  const hrefFor = (to: string) => { const qs = carriedFilters(sp, path, to); return qs ? `${to}?${qs}` : to; };
   const current = activeHref(path);
   const visible = NAV.filter((n) => allowed.includes(n.perm));
   const here = visible.find((n) => n.href === current);
@@ -43,7 +44,7 @@ export function MobileNav({ allowed }: { allowed: Permission[] }) {
                     const active = n.href === current;
                     return (
                       <li key={n.href}>
-                        <Link href={qs ? `${n.href}?${qs}` : n.href} aria-current={active ? "page" : undefined}
+                        <Link href={hrefFor(n.href)} aria-current={active ? "page" : undefined}
                           className={cn("flex items-center gap-3 rounded-xl px-3 py-2 text-sm", active ? "bg-brand font-semibold text-navy" : "text-slate-700 hover:bg-brand/15")}>
                           <n.icon className="h-4 w-4 shrink-0" aria-hidden />
                           <span className="min-w-0">

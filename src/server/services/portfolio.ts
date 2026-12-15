@@ -1,7 +1,7 @@
 import type { ClientPeriodRow, ClientSummary } from "@/server/data/ports";
 import { aggregate, contributingFactor, delta, lowActivity, type DerivedMetrics, type Delta, type RiskLevel } from "@/server/metrics/calculations";
 import { fmtHealth } from "@/lib/utils";
-import { periodKey, previousPeriod, quarterRange, quartersIn, yearAgo, type Period } from "@/server/metrics/period";
+import { isMonth, periodKey, previousPeriod, quarterRange, quartersIn, yearAgo, type Period, type Quarter } from "@/server/metrics/period";
 import { RISK_THRESHOLDS } from "@/server/metrics/definitions";
 
 export interface Filters {
@@ -50,10 +50,15 @@ export function scopeClients(clients: ClientSummary[], f: Pick<Filters, "client"
   return clients.filter((c) => (!f.client || c.id === f.client) && (!f.industry || c.industry === f.industry));
 }
 
-export function buildPortfolio(clients: ClientSummary[], rows: ClientPeriodRow[], f: Filters): PortfolioView {
+/**
+ * `rows` are the rows the period is read from: the monthly ones for a month (the last 30 days), the quarterly ones
+ * otherwise. The trend is always quarterly, so for a month pass the quarterly rows as `trendRows`.
+ */
+export function buildPortfolio(clients: ClientSummary[], rows: ClientPeriodRow[], f: Filters, trendRows: ClientPeriodRow[] = rows): PortfolioView {
   const scoped = scopeClients(clients, f);
   const ids = new Set(scoped.map((c) => c.id));
   const scopedRows = rows.filter((r) => ids.has(r.clientId));
+  const scopedTrendRows = trendRows === rows ? scopedRows : trendRows.filter((r) => ids.has(r.clientId));
   const byClient = new Map<string, ClientPeriodRow[]>();
   for (const r of scopedRows) byClient.set(r.clientId, [...(byClient.get(r.clientId) ?? []), r]);
 
@@ -63,15 +68,16 @@ export function buildPortfolio(clients: ClientSummary[], rows: ClientPeriodRow[]
 
   const kpis: KpiSet = { current: aggregate(scopedRows, cur), previous: aggregate(scopedRows, prev), yearAgo: aggregate(scopedRows, ya) };
 
-  const endQ = f.period.quarter ? f.period : { year: f.period.year, quarter: 4 as const };
-  // The quarterly trend; month rows (Client 360's month view) have no place in it.
-  const allQ = [...new Set(scopedRows.map((r) => r.period))].filter((p) => p.includes("-Q")).sort();
+  // The trend runs to the chosen quarter, the quarter a chosen month falls in, or the end of a chosen year.
+  const endQ = isMonth(f.period) ? { year: f.period.year, quarter: Math.ceil(f.period.month / 3) as Quarter } : f.period.quarter ? f.period : { year: f.period.year, quarter: 4 as const };
+  // The quarterly trend; month rows have no place in it.
+  const allQ = [...new Set(scopedTrendRows.map((r) => r.period))].filter((p) => p.includes("-Q")).sort();
   const startKey = allQ.find((q) => q >= `${endQ.year - 2}-Q1`) ?? allQ[0];
   const trendKeys = startKey ? quarterRange({ year: Number(startKey.slice(0, 4)), quarter: Number(startKey.slice(6)) as 1 }, endQ) : [];
   const trend = trendKeys
-    .filter((q) => scopedRows.some((r) => r.period === q))
+    .filter((q) => scopedTrendRows.some((r) => r.period === q))
     .map((q) => {
-      const m = aggregate(scopedRows, [q]);
+      const m = aggregate(scopedTrendRows, [q]);
       return { period: q, engagementRate: m.engagementRate, participationRate: m.participationRate, avgKnowledge: m.avgKnowledge, retentionRate: m.retentionRate, featureAdoption: m.featureAdoption, healthScore: m.healthScore, activeUsers: m.activeUsers };
     });
 

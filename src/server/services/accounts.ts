@@ -1,6 +1,6 @@
 import type { ClientPeriodRow, ClientSummary } from "@/server/data/ports";
 import { aggregate, lowActivity, type RiskLevel } from "@/server/metrics/calculations";
-import { periodKey, type Period } from "@/server/metrics/period";
+import { isMonth, periodKey, type Period } from "@/server/metrics/period";
 import { buildPortfolio, DECLINE_THRESHOLD, type ClientRowView } from "./portfolio";
 import { daysUntil } from "./attention";
 
@@ -118,10 +118,14 @@ export function weekAgenda(cards: AccountCard[], today: string): AgendaItem[] {
   return out.sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
 }
 
-/** How many quarters in a row, ending at the chosen one, participation has fallen against the quarter before. */
+/**
+ * How many periods in a row, ending at the chosen one, participation has fallen against the one before: quarters for a
+ * quarter or a year, months for a month (the last 30 days). Rows of the other kind are ignored.
+ */
 export function declineStreak(clientRows: ClientPeriodRow[], period: Period): number {
-  const end = endQuarter(period);
-  const series = clientRows.filter((r) => r.period <= end).sort((a, b) => a.period.localeCompare(b.period)).map((r) => aggregate([r], [r.period]).participationRate);
+  const monthly = isMonth(period);
+  const end = monthly ? periodKey(period) : endQuarter(period);
+  const series = clientRows.filter((r) => r.period.includes("-Q") !== monthly && r.period <= end).sort((a, b) => a.period.localeCompare(b.period)).map((r) => aggregate([r], [r.period]).participationRate);
   let streak = 0;
   for (let i = series.length - 1; i > 0; i--) {
     const now = series[i], before = series[i - 1];

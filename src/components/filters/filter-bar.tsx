@@ -3,6 +3,7 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTransition } from "react";
 import { Select } from "@/components/ui/primitives";
+import type { PeriodChoices } from "@/server/metrics/period";
 import { filterScope } from "./filter-scope";
 
 export interface FilterOptions {
@@ -10,6 +11,8 @@ export interface FilterOptions {
   industries: string[];
   years: number[];
   current: { client: string | null; industry: string | null; year: number; quarter: number | null };
+  /** The Period list on the pages that open on the last 30 days. */
+  periods: PeriodChoices;
 }
 
 const COOKIE = "ci_filters";
@@ -17,6 +20,10 @@ const COOKIE = "ci_filters";
 /**
  * Persistent global filters. State lives in the URL (shareable) and is mirrored to a cookie so it
  * survives navigation to pages opened without query params.
+ *
+ * On the pages that open on the last 30 days (the client list, Portfolio, Alerts) the period is one Period list kept in
+ * the URL only: those pages start on the last 30 days every time, and picking a quarter there leaves the quarter saved
+ * for the review pages as it was.
  */
 export function FilterBar({ options }: { options: FilterOptions }) {
   const router = useRouter();
@@ -34,21 +41,35 @@ export function FilterBar({ options }: { options: FilterOptions }) {
     quarter: urlPeriod ? (urlPeriod[2] ? Number(urlPeriod[2]) : null) : options.current.quarter,
   };
 
+  // Only the filters this page reads are shown. The hidden ones keep their saved values and still travel with the links.
+  const scope = filterScope(path);
+
   function apply(next: { client?: string | null; industry?: string | null; year?: number; quarter?: number | null }) {
-    const m = { ...c, ...next };
+    // On a live page the saved period is kept, not the one in this page's URL.
+    const m = scope.live ? { ...c, year: options.current.year, quarter: options.current.quarter, ...next } : { ...c, ...next };
     const period = m.quarter ? `${m.year}-Q${m.quarter}` : String(m.year);
     const state = { client: m.client ?? "all", industry: m.industry ?? "all", period };
     document.cookie = `${COOKIE}=${encodeURIComponent(JSON.stringify(state))}; path=/; max-age=31536000; samesite=lax`;
     const params = new URLSearchParams(sp.toString());
     params.set("client", state.client);
     params.set("industry", state.industry);
-    params.set("period", state.period);
+    if (!scope.live) params.set("period", state.period);
     start(() => router.replace(`${path}?${params.toString()}`));
   }
 
-  // Only the filters this page reads are shown. The hidden ones keep their saved values and still travel with the links.
-  const scope = filterScope(path);
+  /** A live page's period: "" is the last 30 days, which is the page with no period in its URL. */
+  function choosePeriod(value: string) {
+    const params = new URLSearchParams(sp.toString());
+    if (value) params.set("period", value);
+    else params.delete("period");
+    const q = params.toString();
+    start(() => router.replace(q ? `${path}?${q}` : path));
+  }
+
   if (!scope.client && !scope.industry && !scope.period) return null;
+  const { periods } = options;
+  // With no monthly rows there is no last 30 days, and the page shows the latest quarter.
+  const livePeriod = sp.get("period") ?? (periods.live ? "" : periods.quarters[0]?.value ?? "");
 
   return (
     <div className="glass flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5" aria-busy={pending}>
@@ -68,7 +89,17 @@ export function FilterBar({ options }: { options: FilterOptions }) {
           </Select>
         </label>
       )}
-      {scope.period && (
+      {scope.period && scope.live && (
+        <label className="flex items-center gap-2 text-xs font-medium text-slate-500">Period
+          <Select aria-label="Period" value={livePeriod} onChange={(e) => choosePeriod(e.target.value)}>
+            {periods.live && <option value="">{periods.live.label}</option>}
+            {periods.months.length > 0 && <optgroup label="Month">{periods.months.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</optgroup>}
+            {periods.quarters.length > 0 && <optgroup label="Quarter">{periods.quarters.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</optgroup>}
+            {periods.years.length > 0 && <optgroup label="Year">{periods.years.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</optgroup>}
+          </Select>
+        </label>
+      )}
+      {scope.period && !scope.live && (
         <>
           <label className="flex items-center gap-2 text-xs font-medium text-slate-500">Year
             <Select aria-label="Year" value={c.year} onChange={(e) => apply({ year: Number(e.target.value) })}>

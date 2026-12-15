@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { isMonth, parsePeriodKey, periodKey, periodLabel, periodProgress, previousPeriod, quartersIn, yearAgo } from "./period";
+import { isMonth, parsePeriodKey, periodChoices, periodKey, periodLabel, periodProgress, previousPeriod, quartersIn, yearAgo } from "./period";
 import { monthPeriodRows, monthsIn, previousMonth } from "./features";
 import { aggregate } from "./calculations";
-import type { ClientMonthRow } from "@/server/data/ports";
+import type { ClientMonthRow, ClientPeriodRow, ClientSummary } from "@/server/data/ports";
+import { buildPortfolio } from "@/server/services/portfolio";
 
 const month = (o: Partial<ClientMonthRow> & { month: string }): ClientMonthRow => ({
   clientId: "239", activeUsers: 100, loggedInUsers: 70, trainingUsers: 60, learningSeconds: 0, maxQueries: 0, maxUsers: 0, maxGrounded: 0,
@@ -71,5 +72,37 @@ describe("monthPeriodRows", () => {
     const [old, next] = monthPeriodRows([month({ month: "2026-10" }), month({ month: "2026-11", retainedUsers: 0 })]);
     expect(old.registeredUsers).toBe(100);
     expect(aggregate([old, next], ["2026-11"]).retentionRate).toBeNull();
+  });
+});
+
+describe("the live pages (client list, Portfolio, Alerts)", () => {
+  const months = [
+    month({ month: "2026-11", registeredUsers: 120, activeUsers: 100, trainingUsers: 70, retainedUsers: 90 }),
+    month({ month: "2026-12", registeredUsers: 118, activeUsers: 100, trainingUsers: 60, retainedUsers: 95, knowledgeLearners: 50, avgKnowledge: 0.8 }),
+  ];
+  const quarter = (period: string, participation: number): ClientPeriodRow => ({
+    clientId: "239", period, registeredUsers: 130, activeUsers: 110, trainingUsers: Math.round(110 * participation), knowledgeLearners: 0,
+    avgKnowledge: null, retainedUsers: 0, previousActiveUsers: 0, sessions: 0, featuresAvailable: 12, featuresUsed: 6,
+  });
+  const clients: ClientSummary[] = [{ id: "239", name: "jlearning", industry: "Hospitality", csmEmail: "", csmName: "", axonifyTenantId: "239", salesforceAccountId: null }];
+
+  it("reads a month's figures from the monthly rows and keeps the quarterly trend, up to the month's quarter", () => {
+    const dec = { year: 2026, quarter: null, month: 12 };
+    const view = buildPortfolio(clients, monthPeriodRows(months, "2026-12"), { client: null, industry: null, period: dec }, [quarter("2026-Q3", 0.7), quarter("2026-Q4", 0.6), quarter("2027-Q1", 0.5)]);
+    expect(view.kpis.current.registeredUsers).toBe(118);
+    expect(view.kpis.current.participationRate).toBeCloseTo(0.6);
+    expect(view.kpis.previous.participationRate).toBeCloseTo(0.7);
+    expect(view.kpis.current.featureAdoption).toBeNull();
+    expect(view.trend.map((t) => t.period)).toEqual(["2026-Q3", "2026-Q4"]);
+    expect(view.clients[0].declining).toBe(true);
+  });
+
+  it("offers the last 30 days, then earlier months, quarters and years", () => {
+    const c = periodChoices({ asOf: "2026-12-14T10:40:00Z", liveMonth: "2026-12", availableMonths: ["2026-10", "2026-11", "2026-12"], availablePeriods: ["2025-Q4", "2026-Q1", "2026-Q4"] });
+    expect(c.live).toEqual({ value: "", label: "Last 30 days (to 14 Dec)" });
+    expect(c.months.map((o) => o.label)).toEqual(["Nov 2026", "Oct 2026"]);
+    expect(c.quarters.map((o) => o.value)).toEqual(["2026-Q4", "2026-Q1", "2025-Q4"]);
+    expect(c.years.map((o) => o.label)).toEqual(["FY 2026", "FY 2025"]);
+    expect(periodChoices({ asOf: "2026-12-14T10:40:00Z", liveMonth: null, availableMonths: [], availablePeriods: ["2026-Q4"] }).live).toBeNull();
   });
 });

@@ -99,6 +99,12 @@ describe("declineStreak and the watchlist", () => {
     expect(declineStreak(falling, { year: 2026, quarter: 2 })).toBe(1);
     expect(declineStreak([row("1", "2026-Q3", 0.5, null), row("1", "2026-Q4", 0.6, null)], Q4)).toBe(0);
   });
+  it("counts months for a month, and never mixes months with quarters", () => {
+    const mixed = [...falling, row("1", "2026-10", 0.7, null), row("1", "2026-11", 0.6, null), row("1", "2026-12", 0.65, 0.9)];
+    expect(declineStreak(mixed, { year: 2026, quarter: null, month: 11 })).toBe(1);
+    expect(declineStreak(mixed, { year: 2026, quarter: null, month: 12 })).toBe(0);
+    expect(declineStreak(mixed, Q4)).toBe(3);
+  });
   it("suggests Escalate, Review or Monitor", () => {
     expect(watchAction("critical", 0)).toBe("Escalate");
     expect(watchAction("at_risk", 0)).toBe("Review");
