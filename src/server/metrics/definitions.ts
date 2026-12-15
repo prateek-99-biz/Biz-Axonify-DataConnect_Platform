@@ -33,7 +33,7 @@ export const METRIC_DEFINITIONS: MetricDefinition[] = [
   {
     key: "engagement_rate",
     name: "Active Accounts",
-    description: "Share of registered users with an active account in the period (shown as Active Accounts). Because active means an active account, this is close to 100% and says little; treat it as low-signal. It is not the Engagement on the Insights pages, which is people who logged in ÷ active users (Engagement (Logged In) below). Not a report measure.",
+    description: "Share of registered users with an active account in the period (shown as Active Accounts). Because active means an active account, this is close to 100% and says little; treat it as low-signal. It is not the Engagement on the Insights pages, which is people who logged in ÷ active users (Average Participation (Logged In) below). Not a report measure.",
     formula: "Active users ÷ registered users",
     unit: "ratio",
     status: "provisional",
@@ -48,7 +48,7 @@ export const METRIC_DEFINITIONS: MetricDefinition[] = [
   },
   {
     key: "participation_rate",
-    name: "Participation",
+    name: "Training Participation",
     description: "Share of active users who completed training, in an average month. This is Axonify's 'Average Training Participation' (Reports, Participation) with All Users selected, and matches it month by month; the client dashboards match its default Users in Active Training Programs view instead. Counting anyone who trained once in the quarter reads much higher, so that is used only for quarters before November 2024, which have no monthly data.",
     formula: "Users with a training session in the month ÷ active users, summed over the months of the period",
     unit: "ratio",
@@ -80,8 +80,8 @@ export const METRIC_DEFINITIONS: MetricDefinition[] = [
   },
   {
     key: "login_engagement",
-    name: "Engagement (Logged In)",
-    description: "Share of active users who logged in, in an average month. This is Axonify's 'Average Participation' and is the Engagement shown on the Insights pages and the Client Leaderboard.",
+    name: "Average Participation (Logged In)",
+    description: "Share of active users who logged in, in an average month. This is Axonify's 'Average Participation' (Reports, Participation). It is shown as Average Participation on Client 360, Portfolio and the client list, and as Engagement on the Insights pages and the Client Leaderboard. It is higher than Training Participation, which counts only those who also trained. Logged-in counts exist by month only, so there is none before November 2024.",
     formula: "Users with at least one session in the month ÷ active users, summed over the months of the period",
     unit: "ratio",
     status: "provisional",

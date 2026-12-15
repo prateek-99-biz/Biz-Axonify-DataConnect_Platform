@@ -13,7 +13,7 @@ const row = (o: Partial<ClientPeriodRow>): ClientPeriodRow => ({
 const totals = (o: Partial<Totals>): Totals => ({
   registeredUsers: 0, activeUsers: 0, trainingUsers: 0, knowledgeLearners: 0, knowledgeWeighted: 0,
   retainedUsers: 0, previousActiveUsers: 0, sessions: 0, featuresAvailable: 0, featuresUsed: 0,
-  monthActiveSum: 0, monthTrainingSum: 0, monthlyComplete: true, ...o,
+  monthActiveSum: 0, monthTrainingSum: 0, monthLoggedInSum: 0, monthlyComplete: true, ...o,
 });
 
 describe("ratio / delta", () => {

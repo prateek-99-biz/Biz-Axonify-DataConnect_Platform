@@ -26,6 +26,7 @@ export interface Totals {
   /** Monthly active and training users added over the months (see ClientPeriodRow). */
   monthActiveSum: number;
   monthTrainingSum: number;
+  monthLoggedInSum: number;
   /** False when a row with active users has no monthly figures, so the monthly basis would leave part of the period out. */
   monthlyComplete: boolean;
 }
@@ -33,7 +34,7 @@ export interface Totals {
 const ZERO: Totals = {
   registeredUsers: 0, activeUsers: 0, trainingUsers: 0, knowledgeLearners: 0, knowledgeWeighted: 0,
   retainedUsers: 0, previousActiveUsers: 0, sessions: 0, featuresAvailable: 0, featuresUsed: 0,
-  monthActiveSum: 0, monthTrainingSum: 0, monthlyComplete: true,
+  monthActiveSum: 0, monthTrainingSum: 0, monthLoggedInSum: 0, monthlyComplete: true,
 };
 
 export function sumRows(rows: ClientPeriodRow[]): Totals {
@@ -43,6 +44,7 @@ export function sumRows(rows: ClientPeriodRow[]): Totals {
     return {
       monthActiveSum: t.monthActiveSum + (r.monthActiveSum ?? 0),
       monthTrainingSum: t.monthTrainingSum + (r.monthTrainingSum ?? 0),
+      monthLoggedInSum: t.monthLoggedInSum + (r.monthLoggedInSum ?? 0),
       monthlyComplete: t.monthlyComplete && (hasMonthly || r.activeUsers === 0),
       registeredUsers: t.registeredUsers + r.registeredUsers,
       activeUsers: t.activeUsers + r.activeUsers,
@@ -60,7 +62,10 @@ export function sumRows(rows: ClientPeriodRow[]): Totals {
 
 export interface DerivedMetrics extends Totals {
   engagementRate: number | null;
+  /** Trained ÷ active users, by month: Axonify's Average Training Participation (the Health Score input). */
   participationRate: number | null;
+  /** Logged in ÷ active users, by month: Axonify's Average Participation. Null without monthly figures. */
+  loggedInRate: number | null;
   avgKnowledge: number | null;
   retentionRate: number | null;
   featureAdoption: number | null;
@@ -98,11 +103,13 @@ export function derive(t: Totals): DerivedMetrics {
   // higher (2026-Q3: Tira 34% against 16%, flydubai 57% against 28%), so the quarterly count is only the fallback when months are missing.
   const monthly = t.monthlyComplete && t.monthActiveSum > 0;
   const participationRate = monthly ? ratio(t.monthTrainingSum, t.monthActiveSum) : ratio(t.trainingUsers, t.activeUsers);
+  // Logged-in counts exist only by month, so before the monthly data there is no Average Participation.
+  const loggedInRate = monthly && t.monthLoggedInSum > 0 ? ratio(t.monthLoggedInSum, t.monthActiveSum) : null;
   const avgKnowledge = ratio(t.knowledgeWeighted, t.knowledgeLearners);
   const retentionRate = t.previousActiveUsers >= MIN_RETENTION_BASE ? ratio(t.retainedUsers, t.previousActiveUsers) : null;
   const featureAdoption = ratio(t.featuresUsed, t.featuresAvailable);
   const score = healthScore(participationRate, avgKnowledge);
-  return { ...t, engagementRate, participationRate, avgKnowledge, retentionRate, featureAdoption, healthScore: score, risk: riskLevel(score) };
+  return { ...t, engagementRate, participationRate, loggedInRate, avgKnowledge, retentionRate, featureAdoption, healthScore: score, risk: riskLevel(score) };
 }
 
 export interface Delta {

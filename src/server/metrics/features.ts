@@ -119,18 +119,19 @@ export const quarterOfMonth = (m: string) => `${m.slice(0, 4)}-Q${Math.floor((Nu
  * Adds each quarter's monthly active and training users to its period row, so participation can be the monthly share
  * (see ClientPeriodRow.monthActiveSum). Quarters without monthly rows are returned unchanged.
  */
-export function withMonthlyParticipation(rows: ClientPeriodRow[], months: ClientMonthRow[]): ClientPeriodRow[] {
-  const sums = new Map<string, { active: number; training: number }>();
+export function withMonthlyParticipation(rows: ClientPeriodRow[], months: Pick<ClientMonthRow, "clientId" | "month" | "activeUsers" | "trainingUsers" | "loggedInUsers">[]): ClientPeriodRow[] {
+  const sums = new Map<string, { active: number; training: number; loggedIn: number }>();
   for (const m of months) {
     const k = `${m.clientId}|${quarterOfMonth(m.month)}`;
-    const s = sums.get(k) ?? { active: 0, training: 0 };
+    const s = sums.get(k) ?? { active: 0, training: 0, loggedIn: 0 };
     s.active += m.activeUsers;
     s.training += m.trainingUsers;
+    s.loggedIn += m.loggedInUsers ?? 0;
     sums.set(k, s);
   }
   return rows.map((r) => {
     const s = sums.get(`${r.clientId}|${r.period}`);
-    return s && s.active > 0 ? { ...r, monthActiveSum: s.active, monthTrainingSum: s.training } : r;
+    return s && s.active > 0 ? { ...r, monthActiveSum: s.active, monthTrainingSum: s.training, monthLoggedInSum: s.loggedIn } : r;
   });
 }
 
@@ -272,6 +273,7 @@ export function monthPeriodRows(months: ClientMonthRow[], inProgress: string | n
       featuresUsed: m.month === inProgress ? 0 : usageFor([m], [m.month]).featuresUsed,
       monthActiveSum: m.activeUsers,
       monthTrainingSum: m.trainingUsers,
+      monthLoggedInSum: m.loggedInUsers,
     };
   });
 }

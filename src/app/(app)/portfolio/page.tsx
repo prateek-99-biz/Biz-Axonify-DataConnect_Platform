@@ -54,6 +54,7 @@ export default async function PortfolioPage({ searchParams }: { searchParams: Pr
       csm: { v: c.client.csmName },
       users: { v: c.current.registeredUsers, node: fmtNumber(c.current.registeredUsers) },
       engagement: { v: c.current.participationRate, node: fmtPct(c.current.participationRate) },
+      loggedIn: { v: c.current.loggedInRate, node: fmtPct(c.current.loggedInRate) },
       change: { v: c.participationDelta.abs, node: <DeltaChip d={c.participationDelta} /> },
       knowledge: { v: c.current.avgKnowledge, node: fmtPct(c.current.avgKnowledge) },
       retention: { v: c.current.retentionRate, node: fmtPct(c.current.retentionRate) },
@@ -69,6 +70,7 @@ export default async function PortfolioPage({ searchParams }: { searchParams: Pr
     cells: {
       csm: { v: b.csmName }, clients: { v: b.clients }, users: { v: b.current.registeredUsers, node: fmtNumber(b.current.registeredUsers) },
       engagement: { v: b.current.participationRate, node: fmtPct(b.current.participationRate) },
+      loggedIn: { v: b.current.loggedInRate, node: fmtPct(b.current.loggedInRate) },
       health: { v: b.current.healthScore, node: fmtHealth(b.current.healthScore) },
       atRisk: { v: b.atRisk },
     },
@@ -110,7 +112,7 @@ export default async function PortfolioPage({ searchParams }: { searchParams: Pr
       <NeedsAttention attention={attention} scopeCount={view.clients.length} periodLabel={ctx.isLive ? "the last 30 days" : label} periodKey={ctx.isLive ? null : periodKey(f.period)} healthAvailable={kpis.current.healthScore != null} />
 
       <section aria-label="Headline indicators" className="grid gap-4 sm:grid-cols-3">
-        <KpiCard label="Participation" accent="green" value={fmtPct(kpis.current.participationRate)} hint="Training users ÷ active users, average month" vsPrev={delta(kpis.current.participationRate, kpis.previous.participationRate)} vsYear={delta(kpis.current.participationRate, kpis.yearAgo.participationRate)} />
+        <KpiCard label="Training Participation" accent="green" value={fmtPct(kpis.current.participationRate)} hint="Trained ÷ active users, average month (Axonify's Average Training Participation)" vsPrev={delta(kpis.current.participationRate, kpis.previous.participationRate)} vsYear={delta(kpis.current.participationRate, kpis.yearAgo.participationRate)} />
         <KpiCard label="Knowledge" accent="purple" value={fmtPct(kpis.current.avgKnowledge)} hint="Average current knowledge" vsPrev={delta(kpis.current.avgKnowledge, kpis.previous.avgKnowledge)} vsYear={delta(kpis.current.avgKnowledge, kpis.yearAgo.avgKnowledge)} />
         <KpiCard label="Health Score" accent="green" unit="abs" value={fmtHealth(kpis.current.healthScore)} hint="50% participation + 50% knowledge" vsPrev={delta(kpis.current.healthScore, kpis.previous.healthScore)} vsYear={delta(kpis.current.healthScore, kpis.yearAgo.healthScore)} />
         {kpis.current.healthScore == null && (
@@ -125,6 +127,7 @@ export default async function PortfolioPage({ searchParams }: { searchParams: Pr
       <KpiStrip items={[
         { label: "Registered Users", value: fmtNumber(kpis.current.registeredUsers), vsPrev: delta(kpis.current.registeredUsers, kpis.previous.registeredUsers), unit: "pct" },
         { label: "Active Users", value: fmtNumber(kpis.current.activeUsers), vsPrev: delta(kpis.current.activeUsers, kpis.previous.activeUsers), unit: "pct" },
+        { label: "Average Participation", accent: "green", note: "Logged in", noteHint: "Logged in ÷ active users, average month: Axonify's Average Participation. Training Participation above counts only those who also trained.", value: fmtPct(kpis.current.loggedInRate), vsPrev: delta(kpis.current.loggedInRate, kpis.previous.loggedInRate) },
         { label: "Active Accounts", accent: "orange", note: "Low signal", noteHint: "Active means a live account, so this sits near 100% for most clients. Use Participation instead.", value: fmtPct(kpis.current.engagementRate), vsPrev: delta(kpis.current.engagementRate, kpis.previous.engagementRate) },
         { label: "Retention Rate", value: fmtPct(kpis.current.retentionRate), vsPrev: delta(kpis.current.retentionRate, kpis.previous.retentionRate) },
         ...(adoptionMissing ? [] : [{ label: "Feature Adoption", value: fmtPct(kpis.current.featureAdoption), vsPrev: delta(kpis.current.featureAdoption, kpis.previous.featureAdoption) }]),
@@ -132,8 +135,8 @@ export default async function PortfolioPage({ searchParams }: { searchParams: Pr
 
       <div className="grid gap-4 xl:grid-cols-3">
         <Card className="xl:col-span-2">
-          <CardHeader title="Portfolio Trend" subtitle="Quarterly participation, knowledge and active accounts across the clients in scope. Before 2024-Q4 there is no monthly data, so participation there counts anyone who trained in the quarter and reads higher." />
-          <div className="p-4"><TrendChart data={view.trend} series={[{ key: "participationRate", label: "Participation" }, { key: "avgKnowledge", label: "Knowledge" }, { key: "engagementRate", label: "Active Accounts" }]} /></div>
+          <CardHeader title="Portfolio Trend" subtitle="Quarterly participation, knowledge and active accounts across the clients in scope. Before 2024-Q4 there is no monthly data, so training participation there counts anyone who trained in the quarter and reads higher, and there is no Average Participation." />
+          <div className="p-4"><TrendChart data={view.trend} series={[{ key: "participationRate", label: "Training Participation" }, { key: "loggedInRate", label: "Average Participation" }, { key: "avgKnowledge", label: "Knowledge" }, { key: "engagementRate", label: "Active Accounts" }]} /></div>
         </Card>
         <Card>
           <CardHeader title="Account Risk" subtitle="Clients by health band (Healthy 75+, Moderate 60+, At Risk 45+)" />
@@ -158,8 +161,8 @@ export default async function PortfolioPage({ searchParams }: { searchParams: Pr
         <DataTable canExport={canExport} exportName={`portfolio-${periodKey(f.period)}`}
           columns={[
             { key: "name", header: "Client" }, ...(showIndustry ? [{ key: "industry", header: "Industry" }] : []), ...(showCsm ? [{ key: "csm", header: "CSM" }] : []),
-            { key: "users", header: "Users", align: "right" as const }, { key: "engagement", header: "Participation", align: "right" as const },
-            { key: "change", header: `Δ vs ${prevLabel}`, align: "right" as const }, { key: "knowledge", header: "Knowledge", align: "right" as const }, { key: "retention", header: "Retention", align: "right" as const },
+            { key: "users", header: "Users", align: "right" as const }, { key: "engagement", header: "Training Participation", align: "right" as const },
+            { key: "change", header: `Δ vs ${prevLabel}`, align: "right" as const, hint: "Change in training participation" }, { key: "loggedIn", header: "Average Participation", align: "right" as const, hint: "Logged in ÷ active users" }, { key: "knowledge", header: "Knowledge", align: "right" as const }, { key: "retention", header: "Retention", align: "right" as const },
             ...(showAdoption ? [{ key: "adoption", header: "Adoption", align: "right" as const }] : []), { key: "health", header: "Health", align: "right" as const },
             { key: "risk", header: "Risk" }, ...(showDriver ? [{ key: "driver", header: "Main Driver (pts)", hint: "Factor with the largest weighted change in health score" }] : []),
           ]}
@@ -169,7 +172,7 @@ export default async function PortfolioPage({ searchParams }: { searchParams: Pr
       <Card>
         <CardHeader title="CSM Books of Business" subtitle="Clients in scope grouped by owner (CSM ownership is mock data in development)" />
         <DataTable searchable={false} canExport={canExport} exportName={`csm-books-${periodKey(f.period)}`}
-          columns={[{ key: "csm", header: "CSM" }, { key: "clients", header: "Clients", align: "right" }, { key: "users", header: "Users", align: "right" }, { key: "engagement", header: "Participation", align: "right" }, { key: "health", header: "Health", align: "right" }, { key: "atRisk", header: "At Risk / Critical", align: "right" }]}
+          columns={[{ key: "csm", header: "CSM" }, { key: "clients", header: "Clients", align: "right" }, { key: "users", header: "Users", align: "right" }, { key: "engagement", header: "Training Participation", align: "right" }, { key: "loggedIn", header: "Average Participation", align: "right" }, { key: "health", header: "Health", align: "right" }, { key: "atRisk", header: "At Risk / Critical", align: "right" }]}
           rows={csmRows} />
       </Card>
     </div>

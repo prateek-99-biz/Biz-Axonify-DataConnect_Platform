@@ -41,6 +41,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
         name: { v: c.client.name }, industry: { v: c.client.industry }, csm: { v: c.client.csmName },
         users: { v: c.current.registeredUsers, node: fmtNumber(c.current.registeredUsers) },
         engagement: { v: c.current.participationRate, node: fmtPct(c.current.participationRate) },
+        loggedIn: { v: c.current.loggedInRate, node: fmtPct(c.current.loggedInRate) },
         health: { v: c.current.healthScore, node: fmtHealth(c.current.healthScore) },
         risk: { v: riskLabel(c.risk), node: <RiskBadge risk={c.risk} /> },
         mapped: { v: c.client.salesforceAccountId ? "Mapped" : "No Salesforce account", node: c.client.salesforceAccountId ? <Badge tone="good">Mapped</Badge> : <Badge tone="warn">No Salesforce account</Badge> },
@@ -49,7 +50,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
     ...view.noDataClients.map((c) => ({
       id: c.id, href: `/clients/${c.id}`,
       cells: {
-        name: { v: c.name }, industry: { v: c.industry }, csm: { v: c.csmName }, users: { v: null }, engagement: { v: null }, health: { v: null },
+        name: { v: c.name }, industry: { v: c.industry }, csm: { v: c.csmName }, users: { v: null }, engagement: { v: null }, loggedIn: { v: null }, health: { v: null },
         risk: { v: riskLabel("unknown"), node: <RiskBadge risk="unknown" /> },
         mapped: { v: c.salesforceAccountId ? "Mapped" : "No Salesforce account", node: c.salesforceAccountId ? <Badge tone="good">Mapped</Badge> : <Badge tone="warn">No Salesforce account</Badge> },
       },
@@ -57,7 +58,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
     ...sfOnly.map((c) => ({
       id: c.id, href: `/clients/${c.id}`,
       cells: {
-        name: { v: c.name }, industry: { v: c.industry }, csm: { v: c.csmName }, users: { v: null }, engagement: { v: null }, health: { v: null },
+        name: { v: c.name }, industry: { v: c.industry }, csm: { v: c.csmName }, users: { v: null }, engagement: { v: null }, loggedIn: { v: null }, health: { v: null },
         risk: { v: "Salesforce Only", node: <SalesforceOnlyBadge /> },
         mapped: { v: c.salesforceAccountId ? "Mapped" : "No Salesforce account", node: c.salesforceAccountId ? <Badge tone="good">Mapped</Badge> : <Badge tone="warn">No Salesforce account</Badge> },
       },
@@ -81,7 +82,8 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
           <DataTable canExport={can(user.role, "export:csv")} exportName={`clients-${p}`}
             columns={[
               { key: "name", header: "Client" }, ...(showIndustry ? [{ key: "industry", header: "Industry" }] : []), ...(showCsm ? [{ key: "csm", header: "CSM" }] : []),
-              { key: "users", header: "Users", align: "right" as const }, { key: "engagement", header: "Participation", align: "right" as const },
+              { key: "users", header: "Users", align: "right" as const }, { key: "engagement", header: "Training Participation", align: "right" as const, hint: "Trained ÷ active users" },
+              { key: "loggedIn", header: "Average Participation", align: "right" as const, hint: "Logged in ÷ active users" },
               { key: "health", header: "Health", align: "right" as const }, { key: "risk", header: "Risk" }, ...(noneMapped ? [] : [{ key: "mapped", header: "CRM Mapping" }]),
             ]} rows={rows} />
         )}

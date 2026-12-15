@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isMonth, parsePeriodKey, periodChoices, periodKey, periodLabel, periodProgress, previousPeriod, quartersIn, yearAgo } from "./period";
-import { monthPeriodRows, monthsIn, previousMonth } from "./features";
+import { monthPeriodRows, monthsIn, previousMonth, withMonthlyParticipation } from "./features";
 import { aggregate } from "./calculations";
 import type { ClientMonthRow, ClientPeriodRow, ClientSummary } from "@/server/data/ports";
 import { buildPortfolio } from "@/server/services/portfolio";
@@ -104,5 +104,27 @@ describe("the live pages (client list, Portfolio, Alerts)", () => {
     expect(c.quarters.map((o) => o.value)).toEqual(["2026-Q4", "2026-Q1", "2025-Q4"]);
     expect(c.years.map((o) => o.label)).toEqual(["FY 2026", "FY 2025"]);
     expect(periodChoices({ asOf: "2026-12-14T10:40:00Z", liveMonth: null, availableMonths: [], availablePeriods: ["2026-Q4"] }).live).toBeNull();
+  });
+});
+
+describe("Average Participation (logged in ÷ active)", () => {
+  it("is the month's logged-in share for a month, beside training participation", () => {
+    const [dec] = monthPeriodRows([month({ month: "2026-12", activeUsers: 8606, loggedInUsers: 6021, trainingUsers: 5597 })]);
+    const m = aggregate([dec], ["2026-12"]);
+    expect(m.loggedInRate).toBeCloseTo(0.6996, 4);
+    expect(m.participationRate).toBeCloseTo(0.6504, 4);
+  });
+
+  it("adds a quarter's months, and is missing for quarters with no monthly data", () => {
+    const q = (period: string): ClientPeriodRow => ({
+      clientId: "239", period, registeredUsers: 130, activeUsers: 110, trainingUsers: 80, knowledgeLearners: 0, avgKnowledge: null,
+      retainedUsers: 0, previousActiveUsers: 0, sessions: 0, featuresAvailable: 0, featuresUsed: 0,
+    });
+    const rows = withMonthlyParticipation([q("2026-Q4"), q("2024-Q2")], [
+      month({ month: "2026-10", activeUsers: 100, loggedInUsers: 70 }),
+      month({ month: "2026-11", activeUsers: 100, loggedInUsers: 80 }),
+    ]);
+    expect(aggregate(rows, ["2026-Q4"]).loggedInRate).toBeCloseTo(0.75);
+    expect(aggregate(rows, ["2024-Q2"]).loggedInRate).toBeNull();
   });
 });

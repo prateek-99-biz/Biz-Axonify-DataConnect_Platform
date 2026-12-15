@@ -65,6 +65,8 @@ export interface ClientPeriodRow {
    */
   monthActiveSum?: number;
   monthTrainingSum?: number;
+  /** Logged-in users of each month, added up the same way: Axonify's Average Participation (logged in ÷ active). */
+  monthLoggedInSum?: number;
 }
 
 /**

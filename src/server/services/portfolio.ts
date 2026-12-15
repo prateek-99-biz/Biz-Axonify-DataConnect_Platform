@@ -34,7 +34,7 @@ export interface KpiSet {
 export interface PortfolioView {
   scopeClientCount: number;
   kpis: KpiSet;
-  trend: { period: string; engagementRate: number | null; participationRate: number | null; avgKnowledge: number | null; retentionRate: number | null; featureAdoption: number | null; healthScore: number | null; activeUsers: number }[];
+  trend: { period: string; engagementRate: number | null; participationRate: number | null; loggedInRate: number | null; avgKnowledge: number | null; retentionRate: number | null; featureAdoption: number | null; healthScore: number | null; activeUsers: number }[];
   industries: { industry: string; clients: number; current: DerivedMetrics; previous: DerivedMetrics }[];
   clients: ClientRowView[];
   csmBooks: { csmName: string; csmEmail: string; clients: number; current: DerivedMetrics; atRisk: number; healthy: number }[];
@@ -78,7 +78,7 @@ export function buildPortfolio(clients: ClientSummary[], rows: ClientPeriodRow[]
     .filter((q) => scopedTrendRows.some((r) => r.period === q))
     .map((q) => {
       const m = aggregate(scopedTrendRows, [q]);
-      return { period: q, engagementRate: m.engagementRate, participationRate: m.participationRate, avgKnowledge: m.avgKnowledge, retentionRate: m.retentionRate, featureAdoption: m.featureAdoption, healthScore: m.healthScore, activeUsers: m.activeUsers };
+      return { period: q, engagementRate: m.engagementRate, participationRate: m.participationRate, loggedInRate: m.loggedInRate, avgKnowledge: m.avgKnowledge, retentionRate: m.retentionRate, featureAdoption: m.featureAdoption, healthScore: m.healthScore, activeUsers: m.activeUsers };
     });
 
   const hasData = (id: string, qs: string[]) => (byClient.get(id) ?? []).some((r) => qs.includes(r.period));

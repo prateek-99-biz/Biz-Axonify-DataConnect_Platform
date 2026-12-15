@@ -45,7 +45,7 @@ export const syncedAnalytics: AnalyticsPort = {
         const where = clientIds ? { clientId: { in: clientIds } } : undefined;
         const [periods, months] = await Promise.all([
           db.syncClientPeriod.findMany({ where }),
-          db.syncClientMonth.findMany({ where, select: { clientId: true, month: true, activeUsers: true, trainingUsers: true } }).catch(() => []),
+          db.syncClientMonth.findMany({ where, select: { clientId: true, month: true, activeUsers: true, trainingUsers: true, loggedInUsers: true } }).catch(() => []),
         ]);
         return withMonthlyParticipation(periods as ClientPeriodRow[], months as ClientMonthRow[]);
       }, SNAPSHOT_STALE_MS),
