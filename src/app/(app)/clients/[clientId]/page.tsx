@@ -9,7 +9,8 @@ import { buildPortfolio, DECLINE_THRESHOLD } from "@/server/services/portfolio";
 import { buildClientHeadline } from "@/server/services/attention";
 import { aggregate, contributingFactor, delta, lowActivity } from "@/server/metrics/calculations";
 import { isMonth, periodChoices, periodKey, periodLabel, previousPeriod, quartersIn, yearAgo } from "@/server/metrics/period";
-import { quarterOfMonth } from "@/server/metrics/features";
+import { monthsIn, quarterOfMonth } from "@/server/metrics/features";
+import { PathsMilestones } from "@/components/internal/paths-milestones";
 import { LiveNotice } from "@/components/internal/live-notice";
 import { ClientPeriodPicker } from "@/components/filters/client-period-picker";
 import { Badge, Card, CardHeader, EmptyState, SourceUnavailable } from "@/components/ui/primitives";
@@ -35,7 +36,7 @@ import { humanize, lifecycleLabel } from "@/lib/labels";
 const DETAIL_TABS: ReadonlySet<string> = new Set(["teams", "users", "engagement"]);
 
 const TABS = [
-  ["overview", "Overview"], ["teams", "Teams"], ["users", "Users"], ["engagement", "Engagement"], ["commercial", "Contract & Renewals"], ["activity", "Notes & Tasks"],
+  ["overview", "Overview"], ["paths", "Paths & Milestones"], ["teams", "Teams"], ["users", "Users"], ["engagement", "Engagement"], ["commercial", "Contract & Renewals"], ["activity", "Notes & Tasks"],
 ] as const;
 
 export default async function ClientPage({ params, searchParams }: { params: Promise<{ clientId: string }>; searchParams: Promise<SearchParams> }) {
@@ -130,6 +131,13 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
           <div><dt className="text-xs text-slate-500">End</dt><dd>{res.data.contractEnd ?? "—"}</dd></div>
           <div><dt className="text-xs text-slate-500">ARR</dt><dd>{res.data.arr == null ? "—" : `${res.data.currency ? `${res.data.currency} ` : ""}${fmtNumber(res.data.arr)}`}</dd></div></dl></Card>
       ) : <SourceUnavailable reason={res && res.status === "unavailable" ? res.reason : "Unavailable"} />;
+  } else if (tab === "paths") {
+    // Paths are a snapshot of the latest refresh; milestones follow the period, by month due, up to the refresh.
+    const [paths, milestones] = await Promise.all([analytics.getClientPathRows([clientId]), analytics.getClientMilestoneRows([clientId])]);
+    const refreshMonth = ctx.asOf.slice(0, 7);
+    const months = monthsIn(f.period).filter((x) => x <= refreshMonth);
+    body = <PathsMilestones paths={paths} milestones={milestones} months={months} chartTo={months.at(-1) ?? refreshMonth} label={live ? `${periodLabel(f.period)} So Far` : label}
+      asOf={ctx.asOf} exportName={`${client.name}-${periodKey(f.period)}`} canExport={can(user.role, "export:csv")} />;
   } else if (!hasData && tab !== "activity") {
     body = <EmptyState title={`No Axonify data for ${label}`}>This client has no records in the selected period. Choose a period the client was live in.</EmptyState>;
   } else if (tab === "overview") {

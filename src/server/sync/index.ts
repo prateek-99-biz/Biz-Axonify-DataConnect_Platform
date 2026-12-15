@@ -13,7 +13,7 @@ import { SECTION_NAMES, splitDashboard } from "@/server/dashboard/sections";
 import { carryKnowledge, monthKnowledge } from "./knowledge-history";
 import { idsToRemove } from "./removed-clients";
 import { featuresByQuarter } from "@/server/metrics/features";
-import type { ClientMonthRow } from "@/server/data/ports";
+import type { ClientMilestoneRow, ClientMonthRow, ClientPathRow } from "@/server/data/ports";
 
 /** Adds each month's training-program counts (from the client dashboard's account-level months) to the monthly rows. */
 export function withProgramCounts(months: ClientMonthRow[], dashboards: Map<string, Pick<DashboardData, "months">>): ClientMonthRow[] {
@@ -110,6 +110,25 @@ export async function runSync(triggeredBy: string): Promise<SyncOutcome> {
       }
     }
 
+    // Assigned paths and milestones are an add-on like the monthly rows: a failed query or a database without migration
+    // 0011 keeps the previous ones, and the run message says so.
+    let paths: ClientPathRow[] | null = null;
+    let milestones: ClientMilestoneRow[] | null = null;
+    let pathsNote = "";
+    try {
+      const [p, m] = await Promise.all([bigqueryAnalytics.getClientPathRows(), bigqueryAnalytics.getClientMilestoneRows()]);
+      if (p.status === "ok" && m.status === "ok") {
+        await Promise.all([db.syncClientPath.count(), db.syncClientMilestone.count()]).then(
+          () => { paths = p.data; milestones = m.data; },
+          () => { pathsNote = "Assigned paths and milestones were not saved: apply the latest database migration (npm run db:deploy)."; },
+        );
+      } else {
+        pathsNote = `Assigned paths and milestones were not refreshed: ${p.status !== "ok" ? p.reason : m.status !== "ok" ? m.reason : ""}`;
+      }
+    } catch (e) {
+      pathsNote = `Assigned paths and milestones were not refreshed: ${e instanceof Error ? e.message : String(e)}`;
+    }
+
     // Knowledge only exists for the latest quarter in BigQuery. Keep what was recorded for quarters that have since ended.
     const saved = await db.syncClientPeriod.findMany({ where: { avgKnowledge: { not: null } }, select: { clientId: true, period: true, knowledgeLearners: true, avgKnowledge: true } });
     const carriedResult = carryKnowledge(rows.data, saved);
@@ -147,6 +166,12 @@ export async function runSync(triggeredBy: string): Promise<SyncOutcome> {
         await tx.syncClientMonth.deleteMany();
         await tx.syncClientMonth.createMany({ data: months });
       }
+      if (paths && milestones) {
+        await tx.syncClientPath.deleteMany();
+        await tx.syncClientPath.createMany({ data: paths });
+        await tx.syncClientMilestone.deleteMany();
+        await tx.syncClientMilestone.createMany({ data: milestones });
+      }
       if (dashboards) {
         // A tenant whose query returned nothing keeps its previous snapshot instead of being replaced by an empty one.
         const usable = [...dashboards].filter(([, d]) => d.months.length > 0);
@@ -174,6 +199,7 @@ export async function runSync(triggeredBy: string): Promise<SyncOutcome> {
       skipped ? `${skipped} client dashboard(s) had no data; their previous snapshot was kept.` : "",
       carried ? `Knowledge kept for ${carried} past client quarter(s).` : "",
       monthsNote.slice(0, 200),
+      pathsNote.slice(0, 200),
     ].filter(Boolean);
     await db.syncRun.update({ where: { id: run.id }, data: { status: "ok", finishedAt, clientCount: clients.data.length, rowCount: rows.data.length, message: notes.length ? notes.join(" ") : null } });
     return { ok: true, clients: clients.data.length, rows: rows.data.length, finishedAt: finishedAt.toISOString() };

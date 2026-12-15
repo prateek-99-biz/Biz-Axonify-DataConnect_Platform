@@ -3,7 +3,7 @@
  * Client names are fictional. Selected only when DATA_ADAPTER=mock (refused in production).
  */
 import type {
-  AnalyticsPort, ClientMonthRow, ClientPeriodRow, ClientSummary, CrmPort, Result, SourceCoverageRow, TeamNode, UserRow, UserLifecycle,
+  AnalyticsPort, ClientMilestoneRow, ClientMonthRow, ClientPathRow, ClientPeriodRow, ClientSummary, CrmPort, Result, SourceCoverageRow, TeamNode, UserRow, UserLifecycle,
 } from "../../ports";
 import { quarterRange } from "@/server/metrics/period";
 import { withMonthlyParticipation } from "@/server/metrics/features";
@@ -155,6 +155,52 @@ function monthRowsFor(c: (typeof CLIENTS)[number]): ClientMonthRow[] {
 }
 
 const MONTH_ROWS = CLIENTS.flatMap(monthRowsFor);
+
+const PATH_NAMES = ["Onboarding", "Accelerated Learning", "Compliance Refresher", "Store Operations", "Leadership Essentials", "Product Launch"];
+
+/** A few assigned paths per client, sized from its active users. Own random stream, so the rows above never change. */
+function pathRowsFor(c: (typeof CLIENTS)[number]): ClientPathRow[] {
+  const r = rng(`paths-${c.id}`);
+  const active = ROWS.filter((x) => x.clientId === c.id).at(-1)?.activeUsers ?? 100;
+  const count = 1 + Math.floor(r() * 4);
+  return PATH_NAMES.slice(0, count).map((name, i) => {
+    const assigned = Math.max(3, Math.round(active * (0.05 + r() * 0.5)));
+    const completed = Math.round(assigned * (0.2 + r() * 0.7));
+    const inProgress = Math.round((assigned - completed) * r());
+    return {
+      clientId: c.id, programId: `${c.id}-${i}`, programName: name, programStatus: "Released", startDate: "2025-01-01", endDate: null,
+      assignedUsers: assigned, notStarted: assigned - completed - inProgress, inProgress, completed,
+      avgProgress: Math.min(1, (completed + inProgress * 0.4) / assigned), avgDaysToComplete: Math.round(3 + r() * 80),
+    };
+  });
+}
+
+/** One or two milestones per client, by due month over the year to the mock refresh. */
+function milestoneRowsFor(c: (typeof CLIENTS)[number]): ClientMilestoneRow[] {
+  const r = rng(`milestones-${c.id}`);
+  const out: ClientMilestoneRow[] = [];
+  const count = r() < 0.3 ? 0 : 1 + Math.floor(r() * 2);
+  const end = Number(MOCK_AS_OF.slice(0, 4)) * 12 + Number(MOCK_AS_OF.slice(5, 7)) - 1;
+  for (let k = 0; k < count; k++) {
+    const days = [14, 30, 60][k % 3];
+    const onTimeShare = 0.3 + r() * 0.6;
+    for (let idx = end - 11; idx <= end; idx++) {
+      const due = Math.round(5 + r() * 60);
+      const onTime = Math.round(due * onTimeShare * (0.8 + r() * 0.4));
+      const late = Math.round((due - Math.min(due, onTime)) * (0.4 + r() * 0.5));
+      const notCompleted = Math.max(0, due - onTime - late);
+      out.push({
+        clientId: c.id, milestoneId: `${c.id}-m${k}`, milestone: `${PATH_NAMES[k]}: module ${k + 1} completed`, program: PATH_NAMES[k], daysAllowed: days,
+        month: `${Math.floor(idx / 12)}-${String((idx % 12) + 1).padStart(2, "0")}`, onTime, late, notCompleted, legacy: 0,
+        onTimeDays: Math.round(onTime * days * (0.3 + r() * 0.5)), lateDays: Math.round(late * days * (1.5 + r() * 3)),
+      });
+    }
+  }
+  return out;
+}
+
+const PATH_ROWS = CLIENTS.flatMap(pathRowsFor);
+const MILESTONE_ROWS = CLIENTS.flatMap(milestoneRowsFor);
 /** Quarterly rows with their months' totals attached, as the synced adapter serves them. */
 const PERIOD_ROWS = withMonthlyParticipation(ROWS, MONTH_ROWS);
 
@@ -270,6 +316,14 @@ export const mockAnalytics: AnalyticsPort = {
   async getClientMonthRows(clientIds) {
     const set = clientIds ? new Set(clientIds) : null;
     return ok(MONTH_ROWS.filter((r) => !set || set.has(r.clientId)));
+  },
+  async getClientPathRows(clientIds) {
+    const set = clientIds ? new Set(clientIds) : null;
+    return ok(PATH_ROWS.filter((r) => !set || set.has(r.clientId)));
+  },
+  async getClientMilestoneRows(clientIds) {
+    const set = clientIds ? new Set(clientIds) : null;
+    return ok(MILESTONE_ROWS.filter((r) => !set || set.has(r.clientId)));
   },
   async getTeamTree(clientId, period) {
     return ok(teamTree(clientId, period));

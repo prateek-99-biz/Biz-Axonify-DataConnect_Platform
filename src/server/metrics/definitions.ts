@@ -127,6 +127,22 @@ export const METRIC_DEFINITIONS: MetricDefinition[] = [
     status: "provisional",
   },
   {
+    key: "path_completion",
+    name: "Path Completion",
+    description: "Share of people on the client's assigned paths who have completed them, as AdminZone's Assigned Paths report counts them: people currently assigned, assigned in the last 12 months, one count per person and path. A snapshot of the latest refresh, whatever the period. Client 360's Paths & Milestones tab lists each path with its progress and days to complete.",
+    formula: "People who completed ÷ people assigned, over every assigned path",
+    unit: "ratio",
+    status: "provisional",
+  },
+  {
+    key: "milestones_on_time",
+    name: "Milestones on Time",
+    description: "Share of milestones due in the period that were completed on time, as AdminZone's Milestones report counts them (active users, active milestones). Late completions and milestones past due and still open count against it. A period still running counts only what was due by the refresh.",
+    formula: "Completed on time ÷ milestones due (on time + late + not completed)",
+    unit: "ratio",
+    status: "provisional",
+  },
+  {
     key: "health_score",
     name: "Client Health Score",
     description: "Equal-weight composite of participation and knowledge (0–100), as in the Power BI report (Account Health Score).",

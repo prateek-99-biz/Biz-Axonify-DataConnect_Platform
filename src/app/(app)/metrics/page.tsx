@@ -22,6 +22,8 @@ const PLAIN: Record<string, { plain: string; read: string }> = {
   max_grounded: { plain: "How often Max answered using the client's own training content, not general knowledge.", read: "Low values suggest the client's content does not cover what people ask about: a content gap to raise." },
   max_helpful: { plain: "Of the answers people rated, the share they did not mark as unhelpful.", read: "Only a minority of answers get rated, so read it as a warning light, not a satisfaction score." },
   licence_use: { plain: "How many of the licences a client pays for are used by an active person in a typical month.", read: "Well under half before a renewal is the moment for an adoption plan. Over 100% means more active users than licences on file." },
+  path_completion: { plain: "Of the people on a client's assigned paths (Axonify programs), the share who have completed them. It counts people assigned in the last 12 months, as AdminZone's Assigned Paths report does, and is a snapshot of the latest refresh.", read: "Low completion with high average progress means people are close to finishing; low progress too means the path has stalled. Client 360's Paths & Milestones tab shows each path." },
+  milestones_on_time: { plain: "Of the milestones that fell due in the period, the share completed by their due date. Late completions and milestones past due and still open count against it.", read: "Read it with the late average days on Client 360: a low share with a short delay is a nudge, a long delay is a stuck rollout." },
   health_score: { plain: "One number from 0 to 100 that blends participation and knowledge equally.", read: "Use it to sort and spot trouble, then open the client to see which half moved." },
 };
 
@@ -30,6 +32,7 @@ const SECTIONS: { title: string; subtitle: string; keys: string[] }[] = [
   { title: "Learning", subtitle: "Whether training is happening and whether it sticks", keys: ["participation_rate", "avg_knowledge"] },
   { title: "Usage and Retention", subtitle: "How steady and broad the usage is", keys: ["retention_rate", "engagement_rate", "feature_adoption"] },
   { title: "Features and Max AI", subtitle: "How widely the platform is used, used on the Insights pages and the Client Leaderboard", keys: ["login_engagement", "max_adoption", "max_per_100", "max_grounded", "max_helpful", "licence_use"] },
+  { title: "Paths and Milestones", subtitle: "Whether assigned learning gets finished, and on time", keys: ["path_completion", "milestones_on_time"] },
   { title: "Overall", subtitle: "The single score used to rank clients", keys: ["health_score"] },
 ];
 

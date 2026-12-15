@@ -220,6 +220,43 @@ model SyncClientMonth {
 }
 
 /// One JSON snapshot of every dashboard dataset per client (filled by the sync, read by /qbr).
+/// Assigned paths per client, a snapshot of the latest refresh (AdminZone's Assigned Paths report, default view).
+model SyncClientPath {
+  clientId          String
+  programId         String
+  programName       String
+  programStatus     String?
+  startDate         String?
+  endDate           String?
+  assignedUsers     Int     @default(0)
+  notStarted        Int     @default(0)
+  inProgress        Int     @default(0)
+  completed         Int     @default(0)
+  avgProgress       Float?
+  avgDaysToComplete Float?
+
+  @@id([clientId, programId])
+}
+
+/// Milestones per client per month of their due date (AdminZone's Milestones report).
+model SyncClientMilestone {
+  clientId     String
+  milestoneId  String
+  milestone    String
+  program      String @default("")
+  daysAllowed  Int?
+  /// YYYY-MM of the due date
+  month        String
+  onTime       Int    @default(0)
+  late         Int    @default(0)
+  notCompleted Int    @default(0)
+  legacy       Int    @default(0)
+  onTimeDays   Int    @default(0)
+  lateDays     Int    @default(0)
+
+  @@id([clientId, milestoneId, month])
+}
+
 model SyncDashboard {
   clientId String   @id
   payload  Json

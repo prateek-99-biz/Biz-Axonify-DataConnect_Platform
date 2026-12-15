@@ -579,6 +579,58 @@ export const QUERIES = {
    * Active and training users are counted among those same people, so Active Accounts cannot pass 100%: counting
    * leavers among the active but not the registered once read chalhoubgroup 2026-Q3 at 109%.
    */
+  /**
+   * Assigned paths per client, as AdminZone's Assigned Paths report shows them by default: people currently assigned
+   * (assignment made in the last 365 days), one row per person and path (the SDE view repeats some rows exactly).
+   * Progress is items completed ÷ items assigned, days to complete run from first login to first completion. Matched
+   * AdminZone for all nine of jlearning's programs on 2026-12-15.
+   */
+  clientPaths: (t: T) => `
+    WITH a AS (
+      SELECT tenant_id, path_program_id, program_name, user_id, user_progress_status, number_of_items_completed,
+        number_of_items_assigned, program_first_login_date, program_first_completion_date
+      FROM ${t("analytics_SDE_assigned_path_progress_v2")}
+      WHERE ${TENANT} AND user_assignment_status = 'Assigned'
+        AND DATE(assigned_date) >= DATE_SUB(CURRENT_DATE(), INTERVAL 365 DAY)
+      QUALIFY ROW_NUMBER() OVER (PARTITION BY tenant_id, path_program_id, user_id ORDER BY last_updated_date DESC) = 1
+    )
+    SELECT a.tenant_id, CAST(a.path_program_id AS STRING) AS program_id, ANY_VALUE(a.program_name) AS program_name,
+      ANY_VALUE(p.status) AS program_status, ANY_VALUE(FORMAT_DATE('%Y-%m-%d', DATE(p.start_date))) AS start_date,
+      ANY_VALUE(FORMAT_DATE('%Y-%m-%d', DATE(p.end_date))) AS end_date,
+      COUNT(*) AS assigned_users,
+      COUNTIF(a.user_progress_status = 'Not Started') AS not_started,
+      COUNTIF(a.user_progress_status = 'In Progress') AS in_progress,
+      COUNTIF(a.user_progress_status = 'Complete') AS completed,
+      AVG(SAFE_DIVIDE(a.number_of_items_completed, a.number_of_items_assigned)) AS avg_progress,
+      AVG(IF(a.program_first_completion_date IS NOT NULL AND a.program_first_login_date IS NOT NULL,
+        DATE_DIFF(DATE(a.program_first_completion_date), DATE(a.program_first_login_date), DAY), NULL)) AS avg_days_to_complete
+    FROM a LEFT JOIN ${t("content_program")} p ON p.id = a.path_program_id AND p.tenant_id = a.tenant_id
+    GROUP BY a.tenant_id, a.path_program_id`,
+
+  /**
+   * Milestones per client per month of their due date, for the last 25 months up to today, as AdminZone's Milestones
+   * report counts them: active users, active milestone assignments and active milestones. On time and late are completed
+   * milestones; not completed are past due and still in progress. Days taken are summed so months can be averaged.
+   * Matched AdminZone month by month for jlearning (December 2025 to May 2026) on 2026-12-15.
+   */
+  clientMilestones: (t: T) => `
+    SELECT mp.tenant_id, CAST(mp.milestone_id AS STRING) AS milestone_id, ANY_VALUE(mp.milestone) AS milestone,
+      ANY_VALUE(mp.program) AS program, ANY_VALUE(cm.days_to_complete) AS days_allowed,
+      FORMAT_DATE('%Y-%m', DATE(mp.due_date)) AS month,
+      COUNTIF(mp.status = 'Complete' AND mp.completed_on_time) AS on_time,
+      COUNTIF(mp.status = 'Complete' AND NOT mp.completed_on_time) AS late,
+      COUNTIF(mp.status = 'In Progress') AS not_completed,
+      COUNTIF(mp.status = 'Legacy Completed') AS legacy,
+      SUM(IF(mp.status = 'Complete' AND mp.completed_on_time, mp.days_to_complete, 0)) AS on_time_days,
+      SUM(IF(mp.status = 'Complete' AND NOT mp.completed_on_time, mp.days_to_complete, 0)) AS late_days
+    FROM ${t("analytics_SDE_milestone_progress")} mp
+    JOIN ${t("foundation_user")} u ON u.id = mp.user_id AND u.tenant_id = mp.tenant_id AND u.status = 'Active'
+    JOIN ${t("content_user_milestone_progress")} ump ON ump.id = mp.id AND ump.tenant_id = mp.tenant_id AND ump.is_active
+    JOIN ${t("content_milestone")} cm ON cm.id = mp.milestone_id AND cm.tenant_id = mp.tenant_id AND cm.status = 'Active'
+    WHERE mp.${TENANT}
+      AND DATE(mp.due_date) BETWEEN DATE_SUB(DATE_TRUNC(CURRENT_DATE(), MONTH), INTERVAL 24 MONTH) AND CURRENT_DATE()
+    GROUP BY mp.tenant_id, mp.milestone_id, month`,
+
   clientPeriod: (t: T) => `
     WITH users AS (
       SELECT tenant_id, id AS user_id, DATE(create_date) AS created, DATE(delete_date) AS deleted

@@ -6,7 +6,7 @@
 import { bigQueryClient } from "@/server/google/bigquery-client";
 import { readFileSync } from "node:fs";
 import { z } from "zod";
-import type { AnalyticsPort, ClientMonthRow, ClientPeriodRow, ClientSummary, Result } from "../../ports";
+import type { AnalyticsPort, ClientMilestoneRow, ClientMonthRow, ClientPathRow, ClientPeriodRow, ClientSummary, Result } from "../../ports";
 import { bqConfig, runQuery } from "@/server/dashboard/bigquery/load";
 
 const asNum = (v: unknown) => { const x = v && typeof v === "object" && "value" in v ? (v as { value: unknown }).value : v; const n = Number(x); return Number.isFinite(n) ? n : 0; };
@@ -50,6 +50,29 @@ export function toMonthRow(r: Record<string, unknown>): ClientMonthRow {
     tasksCompleted: asNum(r.tasks_completed), taskUsers: asNum(r.task_users), formsSubmitted: asNum(r.forms_submitted), formUsers: asNum(r.form_users),
     eventAttendees: asNum(r.event_attendees),
     registeredUsers: asNum(r.registered_users), retainedUsers: asNum(r.retained_users), sessions: asNum(r.sessions),
+  };
+}
+
+const asText = (v: unknown): string | null => { const x = v && typeof v === "object" && "value" in v ? (v as { value: unknown }).value : v; return x == null || x === "" ? null : String(x); };
+const asNumOrNull = (v: unknown): number | null => (asText(v) == null ? null : asNum(v));
+
+/** Maps one `clientPaths` result row to the port's shape. */
+export function toPathRow(r: Record<string, unknown>): ClientPathRow {
+  return {
+    clientId: String(asNum(r.tenant_id)), programId: String(asText(r.program_id)), programName: asText(r.program_name) ?? "Unnamed path",
+    programStatus: asText(r.program_status), startDate: asText(r.start_date), endDate: asText(r.end_date),
+    assignedUsers: asNum(r.assigned_users), notStarted: asNum(r.not_started), inProgress: asNum(r.in_progress), completed: asNum(r.completed),
+    avgProgress: asNumOrNull(r.avg_progress), avgDaysToComplete: asNumOrNull(r.avg_days_to_complete),
+  };
+}
+
+/** Maps one `clientMilestones` result row to the port's shape. */
+export function toMilestoneRow(r: Record<string, unknown>): ClientMilestoneRow {
+  return {
+    clientId: String(asNum(r.tenant_id)), milestoneId: String(asText(r.milestone_id)), milestone: asText(r.milestone) ?? "Unnamed milestone",
+    program: asText(r.program) ?? "", daysAllowed: asNumOrNull(r.days_allowed), month: String(r.month),
+    onTime: asNum(r.on_time), late: asNum(r.late), notCompleted: asNum(r.not_completed), legacy: asNum(r.legacy),
+    onTimeDays: asNum(r.on_time_days), lateDays: asNum(r.late_days),
   };
 }
 
@@ -135,6 +158,22 @@ export const bigqueryAnalytics: AnalyticsPort = {
     const tenants = clientIds?.length ? clientIds.map(Number).filter(Number.isInteger) : cfg.tenants;
     const rows = await runQuery(cfg, "clientMonthly", tenants);
     return { status: "ok", data: rows.map(toMonthRow), source: "bigquery", asOf: new Date().toISOString() };
+  },
+
+  async getClientPathRows(clientIds) {
+    const cfg = bqConfig();
+    if (!cfg || cfg.tenants.length === 0) return unavailable("Set BQ_PROJECT_ID and BQ_TENANT_IDS to read assigned paths.");
+    const tenants = clientIds?.length ? clientIds.map(Number).filter(Number.isInteger) : cfg.tenants;
+    const rows = await runQuery(cfg, "clientPaths", tenants);
+    return { status: "ok", data: rows.map(toPathRow), source: "bigquery", asOf: new Date().toISOString() };
+  },
+
+  async getClientMilestoneRows(clientIds) {
+    const cfg = bqConfig();
+    if (!cfg || cfg.tenants.length === 0) return unavailable("Set BQ_PROJECT_ID and BQ_TENANT_IDS to read milestones.");
+    const tenants = clientIds?.length ? clientIds.map(Number).filter(Number.isInteger) : cfg.tenants;
+    const rows = await runQuery(cfg, "clientMilestones", tenants);
+    return { status: "ok", data: rows.map(toMilestoneRow), source: "bigquery", asOf: new Date().toISOString() };
   },
 
   async getTeamTree() {

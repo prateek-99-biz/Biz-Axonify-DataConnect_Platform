@@ -13,6 +13,7 @@ import { PeriodNotice } from "@/components/internal/period-notice";
 import { LiveNotice } from "@/components/internal/live-notice";
 import { SampleNotice } from "@/components/internal/sample-notice";
 import { sampleCount } from "@/server/services/salesforce-accounts";
+import { programSummaries } from "@/server/services/paths-load";
 import { RiskBadge } from "@/components/ui/risk-badge";
 import { CompareBars, TrendChart } from "@/components/charts/charts";
 import { DataTable, type TableRow } from "@/components/tables/data-table";
@@ -28,6 +29,7 @@ export default async function PortfolioPage({ searchParams }: { searchParams: Pr
   const f = ctx.filters;
   const view = buildPortfolio(ctx.clients, ctx.periodRows, f, ctx.rows);
   const { kpis } = view;
+  const programs = await programSummaries(f.period, ctx.asOf);
   const label = ctx.isLive ? "Last 30 days" : periodLabel(f.period);
   // Compare works in quarters: from a month it opens on the saved quarter.
   const compareHref = isMonth(f.period) ? "/clients/compare" : `/clients/compare?period=${periodKey(f.period)}`;
@@ -58,6 +60,8 @@ export default async function PortfolioPage({ searchParams }: { searchParams: Pr
       change: { v: c.participationDelta.abs, node: <DeltaChip d={c.participationDelta} /> },
       knowledge: { v: c.current.avgKnowledge, node: fmtPct(c.current.avgKnowledge) },
       retention: { v: c.current.retentionRate, node: fmtPct(c.current.retentionRate) },
+      paths: { v: programs.get(c.client.id)?.pathCompletion ?? null, node: fmtPct(programs.get(c.client.id)?.pathCompletion ?? null) },
+      milestones: { v: programs.get(c.client.id)?.milestonesOnTime ?? null, node: fmtPct(programs.get(c.client.id)?.milestonesOnTime ?? null) },
       adoption: { v: c.current.featureAdoption, node: fmtPct(c.current.featureAdoption) },
       health: { v: c.current.healthScore, node: fmtHealth(c.current.healthScore) },
       risk: { v: riskLabel(c.risk), node: <RiskBadge risk={c.risk} /> },
@@ -82,6 +86,8 @@ export default async function PortfolioPage({ searchParams }: { searchParams: Pr
   // Columns with nothing in them for any client are left out, as Industry and CSM are.
   const showAdoption = view.clients.some((c) => c.current.featureAdoption != null);
   const showDriver = view.clients.some((c) => c.topFactor);
+  const showPaths = view.clients.some((c) => programs.get(c.client.id)?.pathCompletion != null);
+  const showMilestones = view.clients.some((c) => programs.get(c.client.id)?.milestonesOnTime != null);
   const industryChart =view.industries.map((i) => ({
     industry: i.industry, [label]: i.current.participationRate, [prevLabel]: i.previous.participationRate,
   }));
@@ -163,6 +169,8 @@ export default async function PortfolioPage({ searchParams }: { searchParams: Pr
             { key: "name", header: "Client" }, ...(showIndustry ? [{ key: "industry", header: "Industry" }] : []), ...(showCsm ? [{ key: "csm", header: "CSM" }] : []),
             { key: "users", header: "Users", align: "right" as const }, { key: "engagement", header: "Training Participation", align: "right" as const },
             { key: "change", header: `Δ vs ${prevLabel}`, align: "right" as const, hint: "Change in training participation" }, { key: "loggedIn", header: "Average Participation", align: "right" as const, hint: "Logged in ÷ active users" }, { key: "knowledge", header: "Knowledge", align: "right" as const }, { key: "retention", header: "Retention", align: "right" as const },
+            ...(showPaths ? [{ key: "paths", header: "Path Completion", align: "right" as const, hint: "Completed ÷ assigned over the client's assigned paths, people assigned in the last 12 months (latest refresh)" }] : []),
+            ...(showMilestones ? [{ key: "milestones", header: "Milestones on Time", align: "right" as const, hint: "Milestones due in the period that were completed on time" }] : []),
             ...(showAdoption ? [{ key: "adoption", header: "Adoption", align: "right" as const }] : []), { key: "health", header: "Health", align: "right" as const },
             { key: "risk", header: "Risk" }, ...(showDriver ? [{ key: "driver", header: "Main Driver (pts)", hint: "Factor with the largest weighted change in health score" }] : []),
           ]}

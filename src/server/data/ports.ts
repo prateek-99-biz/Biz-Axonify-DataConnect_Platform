@@ -155,6 +155,51 @@ export interface SourceCoverageRow {
   expectedRowCount: number | null;
 }
 
+/**
+ * One assigned path (Axonify "program") per client, as AdminZone's Assigned Paths report shows it by default: people
+ * currently assigned whose assignment was made in the last 365 days, one row per person (DataConnect repeats some).
+ * A snapshot of the latest refresh, not a period figure.
+ */
+export interface ClientPathRow {
+  clientId: string;
+  programId: string;
+  programName: string;
+  /** Released, Paused, ... from the program itself. */
+  programStatus: string | null;
+  startDate: string | null;
+  endDate: string | null;
+  assignedUsers: number;
+  notStarted: number;
+  inProgress: number;
+  completed: number;
+  /** Average share of the path's items each assigned person has completed, 0-1. */
+  avgProgress: number | null;
+  /** Average days from a person's first login to the path to their first completion of it. */
+  avgDaysToComplete: number | null;
+}
+
+/**
+ * One milestone per client per month of its due date, as AdminZone's Milestones report counts it (active users, active
+ * assignments, active milestones, due by the refresh day). "Not completed" means past due and still in progress.
+ */
+export interface ClientMilestoneRow {
+  clientId: string;
+  milestoneId: string;
+  milestone: string;
+  program: string;
+  /** Days allowed to reach the milestone. */
+  daysAllowed: number | null;
+  /** YYYY-MM of the due date. */
+  month: string;
+  onTime: number;
+  late: number;
+  notCompleted: number;
+  legacy: number;
+  /** Days taken, added up over the on-time and the late completions (for averages across months). */
+  onTimeDays: number;
+  lateDays: number;
+}
+
 export interface AnalyticsPort {
   readonly kind: SourceKind;
   listClients(): Promise<Result<ClientSummary[]>>;
@@ -162,6 +207,9 @@ export interface AnalyticsPort {
   getClientPeriodRows(clientIds?: string[]): Promise<Result<ClientPeriodRow[]>>;
   /** Monthly feature and Max usage for the given clients (all clients when omitted). */
   getClientMonthRows(clientIds?: string[]): Promise<Result<ClientMonthRow[]>>;
+  /** Assigned paths (snapshot) and milestones by due month, for the given clients (all clients when omitted). */
+  getClientPathRows(clientIds?: string[]): Promise<Result<ClientPathRow[]>>;
+  getClientMilestoneRows(clientIds?: string[]): Promise<Result<ClientMilestoneRow[]>>;
   getTeamTree(clientId: string, period: string): Promise<Result<TeamNode[]>>;
   getUsers(clientId: string, period: string): Promise<Result<UserRow[]>>;
   getSourceCoverage(): Promise<Result<SourceCoverageRow[]>>;

@@ -4,7 +4,7 @@
  */
 import { db } from "@/server/db";
 import { cached, SNAPSHOT_STALE_MS, SNAPSHOT_TTL_MS } from "@/server/cache";
-import type { AnalyticsPort, ClientMonthRow, ClientPeriodRow, ClientSummary, Result } from "../../ports";
+import type { AnalyticsPort, ClientMilestoneRow, ClientMonthRow, ClientPathRow, ClientPeriodRow, ClientSummary, Result } from "../../ports";
 import { applySalesforce, fromDb } from "../../salesforce-overlay";
 import { withMonthlyParticipation } from "@/server/metrics/features";
 
@@ -18,6 +18,7 @@ function lastSync(): Promise<Date | null> {
 }
 
 const NO_SYNC = "No data has been synced yet. An admin can press “Refresh data” once the BigQuery mapping is configured.";
+const NO_PATHS = "Assigned paths and milestones have not been synced yet. Apply the latest database migration (npm run db:deploy), then refresh the data.";
 const NO_MONTHS = "Monthly feature and Max usage has not been synced yet. Apply the latest database migration (npm run db:deploy), then refresh the data.";
 
 export const syncedAnalytics: AnalyticsPort = {
@@ -65,6 +66,31 @@ export const syncedAnalytics: AnalyticsPort = {
     } catch {
       // The table arrives with migration 0007; until it is applied the feature pages explain instead of failing.
       return unavailable(NO_MONTHS);
+    }
+  },
+
+  async getClientPathRows(clientIds) {
+    const at = await lastSync();
+    if (!at) return unavailable(NO_SYNC);
+    try {
+      const rows = await cached(`snap:paths:${clientIds ? [...clientIds].sort().join(",") : "*"}`, SNAPSHOT_TTL_MS,
+        () => db.syncClientPath.findMany({ where: clientIds ? { clientId: { in: clientIds } } : undefined }), SNAPSHOT_STALE_MS);
+      return { status: "ok", data: rows as ClientPathRow[], source: "synced", asOf: at.toISOString() };
+    } catch {
+      // The table arrives with migration 0011.
+      return unavailable(NO_PATHS);
+    }
+  },
+
+  async getClientMilestoneRows(clientIds) {
+    const at = await lastSync();
+    if (!at) return unavailable(NO_SYNC);
+    try {
+      const rows = await cached(`snap:milestones:${clientIds ? [...clientIds].sort().join(",") : "*"}`, SNAPSHOT_TTL_MS,
+        () => db.syncClientMilestone.findMany({ where: clientIds ? { clientId: { in: clientIds } } : undefined }), SNAPSHOT_STALE_MS);
+      return { status: "ok", data: rows as ClientMilestoneRow[], source: "synced", asOf: at.toISOString() };
+    } catch {
+      return unavailable(NO_PATHS);
     }
   },
 

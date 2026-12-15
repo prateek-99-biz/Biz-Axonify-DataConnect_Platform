@@ -9,6 +9,7 @@ import { Badge, Card, CardHeader, EmptyState, SourceUnavailable } from "@/compon
 import { RiskBadge } from "@/components/ui/risk-badge";
 import { SalesforceOnlyBadge } from "@/components/internal/salesforce-only";
 import { LiveNotice } from "@/components/internal/live-notice";
+import { programSummaries } from "@/server/services/paths-load";
 import { DataTable, type TableRow } from "@/components/tables/data-table";
 import { fmtNumber, fmtPct, fmtHealth } from "@/lib/utils";
 import { riskLabel } from "@/lib/labels";
@@ -20,6 +21,8 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
   if (!loaded.ok) return <SourceUnavailable reason={loaded.reason} />;
   const { ctx } = loaded;
   const view = buildPortfolio(ctx.clients, ctx.periodRows, ctx.filters, ctx.rows);
+  const programs = await programSummaries(ctx.filters.period, ctx.asOf);
+  const showPaths = [...programs.values()].some((x) => x.pathCompletion != null);
   const p = periodKey(ctx.filters.period);
   const label = ctx.isLive ? "the last 30 days" : periodLabel(ctx.filters.period);
   // Compare works in quarters: from a month it opens on the saved quarter.
@@ -42,6 +45,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
         users: { v: c.current.registeredUsers, node: fmtNumber(c.current.registeredUsers) },
         engagement: { v: c.current.participationRate, node: fmtPct(c.current.participationRate) },
         loggedIn: { v: c.current.loggedInRate, node: fmtPct(c.current.loggedInRate) },
+        paths: { v: programs.get(c.client.id)?.pathCompletion ?? null, node: fmtPct(programs.get(c.client.id)?.pathCompletion ?? null) },
         health: { v: c.current.healthScore, node: fmtHealth(c.current.healthScore) },
         risk: { v: riskLabel(c.risk), node: <RiskBadge risk={c.risk} /> },
         mapped: { v: c.client.salesforceAccountId ? "Mapped" : "No Salesforce account", node: c.client.salesforceAccountId ? <Badge tone="good">Mapped</Badge> : <Badge tone="warn">No Salesforce account</Badge> },
@@ -50,7 +54,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
     ...view.noDataClients.map((c) => ({
       id: c.id, href: `/clients/${c.id}`,
       cells: {
-        name: { v: c.name }, industry: { v: c.industry }, csm: { v: c.csmName }, users: { v: null }, engagement: { v: null }, loggedIn: { v: null }, health: { v: null },
+        name: { v: c.name }, industry: { v: c.industry }, csm: { v: c.csmName }, users: { v: null }, engagement: { v: null }, loggedIn: { v: null }, paths: { v: null }, health: { v: null },
         risk: { v: riskLabel("unknown"), node: <RiskBadge risk="unknown" /> },
         mapped: { v: c.salesforceAccountId ? "Mapped" : "No Salesforce account", node: c.salesforceAccountId ? <Badge tone="good">Mapped</Badge> : <Badge tone="warn">No Salesforce account</Badge> },
       },
@@ -58,7 +62,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
     ...sfOnly.map((c) => ({
       id: c.id, href: `/clients/${c.id}`,
       cells: {
-        name: { v: c.name }, industry: { v: c.industry }, csm: { v: c.csmName }, users: { v: null }, engagement: { v: null }, loggedIn: { v: null }, health: { v: null },
+        name: { v: c.name }, industry: { v: c.industry }, csm: { v: c.csmName }, users: { v: null }, engagement: { v: null }, loggedIn: { v: null }, paths: { v: null }, health: { v: null },
         risk: { v: "Salesforce Only", node: <SalesforceOnlyBadge /> },
         mapped: { v: c.salesforceAccountId ? "Mapped" : "No Salesforce account", node: c.salesforceAccountId ? <Badge tone="good">Mapped</Badge> : <Badge tone="warn">No Salesforce account</Badge> },
       },
@@ -84,6 +88,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
               { key: "name", header: "Client" }, ...(showIndustry ? [{ key: "industry", header: "Industry" }] : []), ...(showCsm ? [{ key: "csm", header: "CSM" }] : []),
               { key: "users", header: "Users", align: "right" as const }, { key: "engagement", header: "Training Participation", align: "right" as const, hint: "Trained ÷ active users" },
               { key: "loggedIn", header: "Average Participation", align: "right" as const, hint: "Logged in ÷ active users" },
+              ...(showPaths ? [{ key: "paths", header: "Path Completion", align: "right" as const, hint: "Completed ÷ assigned over the client's assigned paths (latest refresh)" }] : []),
               { key: "health", header: "Health", align: "right" as const }, { key: "risk", header: "Risk" }, ...(noneMapped ? [] : [{ key: "mapped", header: "CRM Mapping" }]),
             ]} rows={rows} />
         )}
