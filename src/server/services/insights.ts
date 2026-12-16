@@ -4,8 +4,8 @@
  * commercial facts from the Salesforce file. Pure functions only, so every number on those pages is unit-tested.
  */
 import type { ClientMonthRow, ClientPeriodRow, ClientSummary } from "@/server/data/ports";
-import { aggregate, type DerivedMetrics, type RiskLevel } from "@/server/metrics/calculations";
-import { daysCovered, previousPeriod, yearAgo, quartersIn, type Period } from "@/server/metrics/period";
+import { aggregate, comparable, type DerivedMetrics, type RiskLevel } from "@/server/metrics/calculations";
+import { daysCovered, isMonth, openMonthAt, previousPeriod, yearAgo, quartersIn, type Period } from "@/server/metrics/period";
 import { FEATURES, growth, MIN_FEATURE_SHARE, monthsIn, monthYearAgo, sumMonths, usageComparison, type UsageMetrics } from "@/server/metrics/features";
 import { buildPortfolio, type ClientRowView } from "./portfolio";
 
@@ -72,6 +72,9 @@ export interface BuildOptions {
 export function buildInsights(clients: ClientSummary[], periodRows: ClientPeriodRow[], monthRows: ClientMonthRow[], period: Period, inProgress = false, opts: BuildOptions = {}): InsightSet {
   const portfolio = buildPortfolio(clients, periodRows, { client: null, industry: null, period, inProgress });
   const viewById = new Map(portfolio.clients.map((v) => [v.client.id, v]));
+  // For a quarter or a year, the shares leave out the month still running at the refresh (see usageComparison): its
+  // feature, Max and broadcast counts are month to date. A month chosen on its own keeps it.
+  const open = opts.asOf && !isMonth(period) ? openMonthAt(opts.asOf) : null;
   const months = monthsIn(period);
   const previousMonths = monthsIn(previousPeriod(period));
   const byClient = (rows: ClientMonthRow[]) => {
@@ -92,8 +95,9 @@ export function buildInsights(clients: ClientSummary[], periodRows: ClientPeriod
   const list: ClientInsight[] = clients.map((client) => {
     const view = viewById.get(client.id) ?? null;
     const mine = monthsByClient.get(client.id) ?? [];
-    const cmp = usageComparison(mine, months, previousMonths);
-    const healthYearAgo = aggregate(periodRows.filter((r) => r.clientId === client.id), ya);
+    const cmp = usageComparison(mine, months, previousMonths, open);
+    const yearAgoRaw = aggregate(periodRows.filter((r) => r.clientId === client.id), ya);
+    const healthYearAgo = view ? comparable(view.current, yearAgoRaw) : yearAgoRaw;
     const licences = client.commercial?.licenses ?? null;
     const avgActive = cmp.current.avgActiveUsers;
     // Licences are bought for everyone, so licence use counts all users whichever count the page shows.
@@ -101,7 +105,8 @@ export function buildInsights(clients: ClientSummary[], periodRows: ClientPeriod
     const partNow = view?.current.participationRate ?? null;
     // A year earlier over the same months as now, so a quarter in progress is compared like for like (as growth is).
     const sameMonthsYearAgo = sumMonths(mine, cmp.yearAgo.months > 0 ? cmp.monthsCovered.map(monthYearAgo) : []);
-    const partThen = sameMonthsYearAgo.activeUsers > 0 ? sameMonthsYearAgo.trainingUsers / sameMonthsYearAgo.activeUsers : healthYearAgo.participationRate;
+    // Only the monthly share a year earlier compares with today's monthly participation (never the quarterly fallback).
+    const partThen = sameMonthsYearAgo.activeUsers > 0 ? sameMonthsYearAgo.trainingUsers / sameMonthsYearAgo.activeUsers : null;
     const perMonth = (n: number, m: number) => (m > 0 ? n / m : null);
     const loggedNow = perMonth(cmp.current.loggedInUsers, cmp.current.months);
     const loggedThen = perMonth(cmp.yearAgo.loggedInUsers, cmp.yearAgo.months);
@@ -123,7 +128,7 @@ export function buildInsights(clients: ClientSummary[], periodRows: ClientPeriod
   });
 
   const all = monthRows.filter((r) => clients.some((c) => c.id === r.clientId));
-  const tot = usageComparison(all, months, previousMonths);
+  const tot = usageComparison(all, months, previousMonths, open);
   return {
     clients: list, portfolio, months, previousMonths, hasUsage: list.some((c) => c.hasUsage),
     total: { usage: tot.current, usagePrev: tot.previous, usageYearAgo: tot.yearAgo, maxChange: atPace(tot.current.maxQueries, tot.previous.maxQueries, tot.previous.months) },

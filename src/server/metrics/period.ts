@@ -144,3 +144,13 @@ export function periodChoices(o: { asOf: string; liveMonth: string | null; avail
   };
 }
 
+
+/**
+ * The month of a refresh while it is still running ("2026-12" on 15 December), or null on its last day, when the month's
+ * counts are complete. Feature and Max counts are by calendar month, so this month's are only month to date.
+ */
+export function openMonthAt(iso: string): string | null {
+  const d = new Date(iso);
+  const lastDay = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+  return d.getUTCDate() < lastDay ? iso.slice(0, 7) : null;
+}

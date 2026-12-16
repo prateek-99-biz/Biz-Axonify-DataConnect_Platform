@@ -3,7 +3,8 @@ import { isMonth, parsePeriodKey, periodChoices, periodKey, periodLabel, periodP
 import { monthPeriodRows, monthsIn, previousMonth, withMonthlyParticipation } from "./features";
 import { aggregate } from "./calculations";
 import type { ClientMonthRow, ClientPeriodRow, ClientSummary } from "@/server/data/ports";
-import { buildPortfolio } from "@/server/services/portfolio";
+import { buildPortfolio, deriveAlerts } from "@/server/services/portfolio";
+import { declineStreak } from "@/server/services/accounts";
 
 const month = (o: Partial<ClientMonthRow> & { month: string }): ClientMonthRow => ({
   clientId: "239", activeUsers: 100, loggedInUsers: 70, trainingUsers: 60, learningSeconds: 0, maxQueries: 0, maxUsers: 0, maxGrounded: 0,
@@ -126,5 +127,36 @@ describe("Average Participation (logged in ÷ active)", () => {
     ]);
     expect(aggregate(rows, ["2026-Q4"]).loggedInRate).toBeCloseTo(0.75);
     expect(aggregate(rows, ["2024-Q2"]).loggedInRate).toBeNull();
+  });
+});
+
+describe("comparing periods only on the same participation formula", () => {
+  // 2025 has monthly figures (16% monthly share); 2024 has only the quarterly fallback (anyone who trained: 34%).
+  const q = (period: string, trained: number, monthly: boolean): ClientPeriodRow => ({
+    clientId: "239", period, registeredUsers: 120, activeUsers: 100, trainingUsers: trained, knowledgeLearners: 50, avgKnowledge: 0.8,
+    retainedUsers: 0, previousActiveUsers: 0, sessions: 0, featuresAvailable: 0, featuresUsed: 0,
+    ...(monthly ? { monthActiveSum: 300, monthTrainingSum: 48, monthLoggedInSum: 120 } : {}),
+  });
+  const rows = [1, 2, 3, 4].flatMap((n) => [q(`2024-Q${n}`, 34, false), q(`2025-Q${n}`, 34, true)]);
+  const clients: ClientSummary[] = [{ id: "239", name: "jlearning", industry: "Hospitality", csmEmail: "", csmName: "", axonifyTenantId: "239", salesforceAccountId: null }];
+
+  it("shows no change, decline or alert between a monthly year and a quarterly-fallback year", () => {
+    const view = buildPortfolio(clients, rows, { client: null, industry: null, period: { year: 2025, quarter: null } });
+    expect(view.kpis.current.participationRate).toBeCloseTo(0.16);
+    expect(view.kpis.previous.participationRate).toBeNull();
+    expect(view.kpis.previous.healthScore).toBeNull();
+    expect(view.clients[0].participationDelta.abs).toBeNull();
+    expect(view.clients[0].declining).toBe(false);
+    expect(deriveAlerts(view, { year: 2025, quarter: null })).toEqual([]);
+  });
+
+  it("still compares two periods on the same formula", () => {
+    const view = buildPortfolio(clients, rows, { client: null, industry: null, period: { year: 2025, quarter: 2 } });
+    expect(view.clients[0].participationDelta.abs).toBeCloseTo(0);
+    expect(view.kpis.previous.healthScore).not.toBeNull();
+  });
+
+  it("does not count the step from the fallback to the monthly share as a decline", () => {
+    expect(declineStreak(rows, { year: 2025, quarter: 1 })).toBe(0);
   });
 });

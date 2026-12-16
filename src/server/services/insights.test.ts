@@ -131,6 +131,12 @@ describe("usage metrics", () => {
     expect(f.get("1|2026-Q4")).toEqual({ used: 1, available: FEATURES.length });
   });
 
+  it("leaves the month still running out of its quarter's feature count", () => {
+    const rows = [month("1", "2026-10"), month("1", "2026-11", { gameUsers: 5 }), month("1", "2026-12", { gameUsers: 0 })];
+    expect(featuresByQuarter(rows, "2026-12").get("1|2026-Q4")).toEqual({ used: 2, available: FEATURES.length });
+    expect(featuresByQuarter([month("1", "2027-01")], "2027-01").get("1|2027-Q1")).toBeUndefined();
+  });
+
   it("has no growth without a base", () => {
     expect(growth(10, 0)).toBeNull();
     expect(growth(null, 5)).toBeNull();
@@ -186,6 +192,18 @@ describe("client insights and the leaderboard", () => {
     expect(s.pace).toBeCloseTo(49 / 92, 5);
     expect(s.clients[0].maxChange).toBeCloseTo(0, 2);
     expect(usageDrops(s.clients)).toHaveLength(0);
+  });
+
+  it("leaves the unfinished month out of a quarter's shares, but not out of its paced totals", () => {
+    // Reach is 60% in every whole month; on 2 December only 2% of people have opened a broadcast yet.
+    const rows = [
+      month("r", "2026-07", { activeUsers: 100, commsReachUsers: 60 }), month("r", "2026-08", { activeUsers: 100, commsReachUsers: 60 }), month("r", "2026-09", { activeUsers: 100, commsReachUsers: 60 }),
+      month("r", "2026-10", { activeUsers: 100, commsReachUsers: 60 }), month("r", "2026-11", { activeUsers: 100, commsReachUsers: 60 }), month("r", "2026-12", { activeUsers: 100, commsReachUsers: 2 }),
+    ];
+    const s = buildInsights([client("r")], [], rows, { year: 2026, quarter: 4 }, false, { asOf: "2026-12-02T05:00:00Z" });
+    expect(s.clients[0].usage.commsReach).toBeCloseTo(0.6);
+    expect(s.clients[0].usage.activeUsers).toBe(300);
+    expect(usageDrops(s.clients).filter((d) => d.what.includes("Broadcast"))).toHaveLength(0);
   });
 
   it("counts licence use over all users even when the page counts training programs", () => {

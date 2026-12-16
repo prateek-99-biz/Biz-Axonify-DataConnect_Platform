@@ -1,5 +1,5 @@
 import type { ClientPeriodRow, ClientSummary } from "@/server/data/ports";
-import { aggregate, lowActivity, type RiskLevel } from "@/server/metrics/calculations";
+import { aggregate, comparable, lowActivity, type RiskLevel } from "@/server/metrics/calculations";
 import { isMonth, periodKey, type Period } from "@/server/metrics/period";
 import { buildPortfolio, DECLINE_THRESHOLD, type ClientRowView } from "./portfolio";
 import { daysUntil } from "./attention";
@@ -125,11 +125,12 @@ export function weekAgenda(cards: AccountCard[], today: string): AgendaItem[] {
 export function declineStreak(clientRows: ClientPeriodRow[], period: Period): number {
   const monthly = isMonth(period);
   const end = monthly ? periodKey(period) : endQuarter(period);
-  const series = clientRows.filter((r) => r.period.includes("-Q") !== monthly && r.period <= end).sort((a, b) => a.period.localeCompare(b.period)).map((r) => aggregate([r], [r.period]).participationRate);
+  const series = clientRows.filter((r) => r.period.includes("-Q") !== monthly && r.period <= end).sort((a, b) => a.period.localeCompare(b.period)).map((r) => aggregate([r], [r.period]));
   let streak = 0;
+  // A step between the quarterly fallback and the monthly share is a change of formula, not a decline, so it ends the streak.
   for (let i = series.length - 1; i > 0; i--) {
-    const now = series[i], before = series[i - 1];
-    if (now == null || before == null || now >= before) break;
+    const now = series[i], before = comparable(series[i], series[i - 1]);
+    if (now.participationRate == null || before.participationRate == null || now.participationRate >= before.participationRate) break;
     streak++;
   }
   return streak;

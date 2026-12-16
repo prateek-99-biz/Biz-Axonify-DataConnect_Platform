@@ -12,6 +12,8 @@ import type { DashboardData } from "@/server/dashboard/types";
 import { SECTION_NAMES, splitDashboard } from "@/server/dashboard/sections";
 import { carryKnowledge, monthKnowledge } from "./knowledge-history";
 import { idsToRemove } from "./removed-clients";
+import { keepSaved } from "./merge";
+import { openMonthAt } from "@/server/metrics/period";
 import { featuresByQuarter } from "@/server/metrics/features";
 import type { ClientMilestoneRow, ClientMonthRow, ClientPathRow } from "@/server/data/ports";
 
@@ -38,7 +40,8 @@ export async function runSync(triggeredBy: string): Promise<SyncOutcome> {
   if (recent?.status === "running" && now - recent.startedAt.getTime() < STALE_RUN_MS) {
     return { ok: false, kind: "busy", reason: "A refresh is already running." };
   }
-  if (recent?.finishedAt && now - recent.finishedAt.getTime() < COOLDOWN_MS) {
+  // Only a successful refresh starts the cooldown, so a retry straight after a failure (a new sign-in) goes ahead.
+  if (recent?.status === "ok" && recent.finishedAt && now - recent.finishedAt.getTime() < COOLDOWN_MS) {
     return { ok: false, kind: "cooldown", reason: "Data was refreshed less than a minute ago. Try again shortly." };
   }
 
@@ -58,6 +61,10 @@ export async function runSync(triggeredBy: string): Promise<SyncOutcome> {
 
     // Dashboard datasets are read before anything is written so a failed query leaves existing data untouched.
     const cfg = bqConfig();
+    // The tenants the platform covers (BQ_TENANT_IDS). Only a tenant taken off this list leaves the platform: one that a
+    // query happens to leave out keeps everything stored for it (its notes and tasks hang on its key mapping).
+    const configured = cfg && cfg.tenants.length > 0 ? new Set(cfg.tenants.map(String)) : null;
+    const keepIds = [...new Set([...clients.data.map((c) => c.id), ...(configured ?? [])])];
     let dashboards: Map<string, DashboardData> | null = null;
     if (cfg) {
       const tenants = clients.data.flatMap((c) => { const id = Number(c.axonifyTenantId); return Number.isInteger(id) && id > 0 ? [{ tenantId: id, clientId: c.id, name: c.name }] : []; });
@@ -112,47 +119,65 @@ export async function runSync(triggeredBy: string): Promise<SyncOutcome> {
 
     // Assigned paths and milestones are an add-on like the monthly rows: a failed query or a database without migration
     // 0011 keeps the previous ones, and the run message says so.
+    // An empty result is kept out too: one empty answer would otherwise blank every client's paths or milestones.
     let paths: ClientPathRow[] | null = null;
     let milestones: ClientMilestoneRow[] | null = null;
     let pathsNote = "";
     try {
       const [p, m] = await Promise.all([bigqueryAnalytics.getClientPathRows(), bigqueryAnalytics.getClientMilestoneRows()]);
-      if (p.status === "ok" && m.status === "ok") {
-        await Promise.all([db.syncClientPath.count(), db.syncClientMilestone.count()]).then(
-          () => { paths = p.data; milestones = m.data; },
-          () => { pathsNote = "Assigned paths and milestones were not saved: apply the latest database migration (npm run db:deploy)."; },
-        );
-      } else {
-        pathsNote = `Assigned paths and milestones were not refreshed: ${p.status !== "ok" ? p.reason : m.status !== "ok" ? m.reason : ""}`;
+      const tablesReady = await Promise.all([db.syncClientPath.count(), db.syncClientMilestone.count()]).then(() => true, () => false);
+      if (!tablesReady) pathsNote = "Assigned paths and milestones were not saved: apply the latest database migration (npm run db:deploy).";
+      else {
+        if (p.status === "ok" && p.data.length > 0) paths = p.data;
+        if (m.status === "ok" && m.data.length > 0) milestones = m.data;
+        const missing = [
+          p.status !== "ok" ? `assigned paths (${p.reason})` : p.data.length === 0 ? "assigned paths (no rows)" : "",
+          m.status !== "ok" ? `milestones (${m.reason})` : m.data.length === 0 ? "milestones (no rows)" : "",
+        ].filter(Boolean);
+        if (missing.length) pathsNote = `Not refreshed, previous kept: ${missing.join("; ")}.`;
       }
     } catch (e) {
       pathsNote = `Assigned paths and milestones were not refreshed: ${e instanceof Error ? e.message : String(e)}`;
     }
 
+    // What is stored now: the only copy of periods and months BigQuery no longer returns, and of tenants a query left out.
+    const [savedClients, savedPeriods, savedMonths] = await Promise.all([
+      db.syncClient.findMany(),
+      db.syncClientPeriod.findMany(),
+      db.syncClientMonth.findMany().catch(() => null),
+    ]);
+    // Clients a query left out stay listed with what is stored for them.
+    const clientRows = [...clients.data, ...savedClients.filter((c) => !clients.data.some((x) => x.id === c.id) && (!configured || configured.has(c.id)))];
+    // Monthly rows outside the fresh window, or for a tenant left out, are kept: quarters keep their monthly figures.
+    const monthKey = (r: { clientId: string; month: string }) => `${r.clientId}|${r.month}`;
+    const allMonths = months ? [...months, ...keepSaved((savedMonths ?? []) as ClientMonthRow[], months, monthKey, configured)] : null;
+
     // Knowledge only exists for the latest quarter in BigQuery. Keep what was recorded for quarters that have since ended.
-    const saved = await db.syncClientPeriod.findMany({ where: { avgKnowledge: { not: null } }, select: { clientId: true, period: true, knowledgeLearners: true, avgKnowledge: true } });
-    const carriedResult = carryKnowledge(rows.data, saved);
+    const carriedResult = carryKnowledge(rows.data, savedPeriods);
     const { carried } = carriedResult;
-    // Features used per quarter come from the monthly rows (they were always 0 before them).
-    const featureCounts = months ? featuresByQuarter(months) : null;
-    const periodRows = carriedResult.rows.map((r) => {
+    // Features used per quarter come from the monthly rows, fresh or (when the monthly query failed) stored, leaving out
+    // the month still running so a quarter's share is not pulled down by month-to-date counts.
+    const featureSource = allMonths ?? (savedMonths as ClientMonthRow[] | null);
+    const featureCounts = featureSource?.length ? featuresByQuarter(featureSource, openMonthAt(new Date().toISOString())) : null;
+    const freshPeriods = carriedResult.rows.map((r) => {
       const f = featureCounts?.get(`${r.clientId}|${r.period}`);
       return f ? { ...r, featuresUsed: f.used, featuresAvailable: f.available } : r;
     });
+    // Periods BigQuery no longer returns, or of a tenant it left out this time, keep their stored row and knowledge.
+    const periodRows = [...freshPeriods, ...keepSaved(savedPeriods, freshPeriods, (r) => `${r.clientId}|${r.period}`, configured)];
 
     let skipped = 0;
     await db.$transaction(async (tx) => {
       await tx.syncClientPeriod.deleteMany();
       await tx.syncClient.deleteMany();
-      await tx.syncClient.createMany({ data: clients.data });
-      // A tenant taken out of BQ_TENANT_IDS leaves the platform altogether: its stored dashboard, key mapping and
-      // Salesforce row (CSM, licences, renewal) go too, so a removed client's CSM no longer appears anywhere.
-      const keep = clients.data.map((c) => c.id);
-      await tx.syncDashboardPart.deleteMany({ where: { clientId: { notIn: keep } } });
-      await tx.syncDashboard.deleteMany({ where: { clientId: { notIn: keep } } });
+      await tx.syncClient.createMany({ data: clientRows });
+      // A tenant taken out of BQ_TENANT_IDS leaves the platform altogether: its stored dashboard, key mapping (and with it
+      // its notes and tasks) and Salesforce row go too. One a query merely left out this time keeps all of them.
+      await tx.syncDashboardPart.deleteMany({ where: { clientId: { notIn: keepIds } } });
+      await tx.syncDashboard.deleteMany({ where: { clientId: { notIn: keepIds } } });
       // Salesforce-only accounts (SF- IDs) are never Axonify tenants, so idsToRemove always leaves them and their mapping.
       const mappings = await tx.clientMapping.findMany({ select: { id: true } });
-      const goneMappings = idsToRemove(mappings.map((m) => m.id), keep);
+      const goneMappings = idsToRemove(mappings.map((m) => m.id), keepIds);
       if (goneMappings.length) await tx.clientMapping.deleteMany({ where: { id: { in: goneMappings } } });
       // Salesforce rows are typed in by people and no refresh can rebuild them, so they go only for tenants taken off the
       // configured list, never for one that a query happened to leave out.
@@ -162,13 +187,15 @@ export async function runSync(triggeredBy: string): Promise<SyncOutcome> {
         if (goneAccounts.length) await tx.salesforceAccount.deleteMany({ where: { clientId: { in: goneAccounts } } });
       }
       await tx.syncClientPeriod.createMany({ data: periodRows });
-      if (months) {
+      if (allMonths) {
         await tx.syncClientMonth.deleteMany();
-        await tx.syncClientMonth.createMany({ data: months });
+        await tx.syncClientMonth.createMany({ data: allMonths });
       }
-      if (paths && milestones) {
+      if (paths) {
         await tx.syncClientPath.deleteMany();
         await tx.syncClientPath.createMany({ data: paths });
+      }
+      if (milestones) {
         await tx.syncClientMilestone.deleteMany();
         await tx.syncClientMilestone.createMany({ data: milestones });
       }

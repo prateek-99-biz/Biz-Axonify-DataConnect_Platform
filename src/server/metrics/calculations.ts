@@ -64,6 +64,12 @@ export interface DerivedMetrics extends Totals {
   engagementRate: number | null;
   /** Trained ÷ active users, by month: Axonify's Average Training Participation (the Health Score input). */
   participationRate: number | null;
+  /**
+   * How participation was worked out: "monthly" (the report's monthly share) or "quarterly" (anyone who trained in the
+   * quarter, the fallback where months are missing, which reads about twice as high). Two periods are only compared on
+   * participation and health when this matches (see comparable).
+   */
+  participationBasis: "monthly" | "quarterly" | null;
   /** Logged in ÷ active users, by month: Axonify's Average Participation. Null without monthly figures. */
   loggedInRate: number | null;
   avgKnowledge: number | null;
@@ -109,7 +115,18 @@ export function derive(t: Totals): DerivedMetrics {
   const retentionRate = t.previousActiveUsers >= MIN_RETENTION_BASE ? ratio(t.retainedUsers, t.previousActiveUsers) : null;
   const featureAdoption = ratio(t.featuresUsed, t.featuresAvailable);
   const score = healthScore(participationRate, avgKnowledge);
-  return { ...t, engagementRate, participationRate, loggedInRate, avgKnowledge, retentionRate, featureAdoption, healthScore: score, risk: riskLevel(score) };
+  const participationBasis = participationRate == null ? null : monthly ? "monthly" : "quarterly";
+  return { ...t, engagementRate, participationRate, participationBasis, loggedInRate, avgKnowledge, retentionRate, featureAdoption, healthScore: score, risk: riskLevel(score) };
+}
+
+/**
+ * A comparison period's metrics as far as they can be compared with `current`: when participation was worked out the
+ * other way (monthly against the quarterly fallback, as for quarters before the monthly data), its participation and
+ * the health score built on it are blanked, so no change, alert or decline is shown between unlike numbers.
+ */
+export function comparable(current: DerivedMetrics, other: DerivedMetrics): DerivedMetrics {
+  if (current.participationBasis == null || other.participationBasis == null || current.participationBasis === other.participationBasis) return other;
+  return { ...other, participationRate: null, participationBasis: null, healthScore: null, risk: "unknown" };
 }
 
 export interface Delta {

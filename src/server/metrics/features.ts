@@ -206,25 +206,45 @@ export function deriveUsage(t: MonthTotals): UsageMetrics {
 
 export const usageFor = (rows: ClientMonthRow[], months: Iterable<string>) => deriveUsage(sumMonths(rows, months));
 
+/** The shares of active users, as opposed to counts: these need whole months on both sides of a comparison. */
+const SHARE_KEYS = [
+  "engagement", "trainingShare", "hoursPerUser", "maxAdoption", "maxPer100", "maxPerUser", "maxGroundedRate", "maxHelpfulRate",
+  "commsReach", "commsResponse", "featureShare", "featuresUsed", "featureBreadth",
+] as const satisfies readonly (keyof UsageMetrics)[];
+
+const withSharesFrom = (all: UsageMetrics, whole: UsageMetrics): UsageMetrics =>
+  ({ ...all, ...Object.fromEntries(SHARE_KEYS.map((k) => [k, whole[k]])) }) as UsageMetrics;
+
 /**
  * Current period, the period before it and the same months a year earlier. The year-ago comparison uses only the months
  * the current period has data for, so a quarter in progress is compared like for like.
+ * `openMonth` (the month still running at the refresh) counts towards the totals, which are compared per day of data,
+ * but not towards the shares: its feature and broadcast users are month to date against a whole month's active users.
  */
-export function usageComparison(rows: ClientMonthRow[], months: string[], previousMonths: string[]) {
+export function usageComparison(rows: ClientMonthRow[], months: string[], previousMonths: string[], openMonth: string | null = null) {
   const have = new Set(rows.map((r) => r.month));
   const current = months.filter((m) => have.has(m));
+  const whole = current.filter((m) => m !== openMonth);
+  const trim = openMonth != null && whole.length > 0 && whole.length < current.length;
+  const now = usageFor(rows, current);
+  const ya = usageFor(rows, current.map(monthYearAgo));
   return {
-    current: usageFor(rows, current),
+    current: trim ? withSharesFrom(now, usageFor(rows, whole)) : now,
     previous: usageFor(rows, previousMonths),
-    yearAgo: usageFor(rows, current.map(monthYearAgo)),
+    yearAgo: trim ? withSharesFrom(ya, usageFor(rows, whole.map(monthYearAgo))) : ya,
     monthsCovered: current,
   };
 }
 
-/** Features used in each quarter, for the quarterly rows' Features Used / Available. */
-export function featuresByQuarter(rows: ClientMonthRow[]): Map<string, { used: number; available: number }> {
+/**
+ * Features used in each quarter, for the quarterly rows' Features Used / Available. `openMonth` (the month still running
+ * at the refresh) is left out: its counts are month to date, so they would pull a quarter's shares down against a whole
+ * quarter. A quarter with only that month gets no figure until a whole month is in.
+ */
+export function featuresByQuarter(rows: ClientMonthRow[], openMonth: string | null = null): Map<string, { used: number; available: number }> {
   const byKey = new Map<string, ClientMonthRow[]>();
   for (const r of rows) {
+    if (r.month === openMonth) continue;
     const k = `${r.clientId}|${quarterOfMonth(r.month)}`;
     byKey.set(k, [...(byKey.get(k) ?? []), r]);
   }

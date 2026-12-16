@@ -1,5 +1,5 @@
 import type { ClientPeriodRow, ClientSummary } from "@/server/data/ports";
-import { aggregate, contributingFactor, delta, lowActivity, type DerivedMetrics, type Delta, type RiskLevel } from "@/server/metrics/calculations";
+import { aggregate, comparable, contributingFactor, delta, lowActivity, type DerivedMetrics, type Delta, type RiskLevel } from "@/server/metrics/calculations";
 import { fmtHealth } from "@/lib/utils";
 import { isMonth, periodKey, previousPeriod, quarterRange, quartersIn, yearAgo, type Period, type Quarter } from "@/server/metrics/period";
 import { RISK_THRESHOLDS } from "@/server/metrics/definitions";
@@ -66,7 +66,9 @@ export function buildPortfolio(clients: ClientSummary[], rows: ClientPeriodRow[]
   const prev = quartersIn(previousPeriod(f.period));
   const ya = quartersIn(yearAgo(f.period));
 
-  const kpis: KpiSet = { current: aggregate(scopedRows, cur), previous: aggregate(scopedRows, prev), yearAgo: aggregate(scopedRows, ya) };
+  // Comparison periods are blanked on participation and health where they were worked out another way (comparable).
+  const currentKpis = aggregate(scopedRows, cur);
+  const kpis: KpiSet = { current: currentKpis, previous: comparable(currentKpis, aggregate(scopedRows, prev)), yearAgo: comparable(currentKpis, aggregate(scopedRows, ya)) };
 
   // The trend runs to the chosen quarter, the quarter a chosen month falls in, or the end of a chosen year.
   const endQ = isMonth(f.period) ? { year: f.period.year, quarter: Math.ceil(f.period.month / 3) as Quarter } : f.period.quarter ? f.period : { year: f.period.year, quarter: 4 as const };
@@ -89,7 +91,7 @@ export function buildPortfolio(clients: ClientSummary[], rows: ClientPeriodRow[]
     .map((client) => {
       const cr = byClient.get(client.id) ?? [];
       const current = aggregate(cr, cur);
-      const previous = aggregate(cr, prev);
+      const previous = comparable(current, aggregate(cr, prev));
       const participationDelta = delta(current.participationRate, previous.participationRate);
       const factor = previous.healthScore != null ? contributingFactor(current, previous)[0] : null;
       return {
@@ -106,7 +108,8 @@ export function buildPortfolio(clients: ClientSummary[], rows: ClientPeriodRow[]
   const industries = industryNames.map((industry) => {
     const members = clientViews.filter((c) => c.client.industry === industry).map((c) => c.client.id);
     const rr = scopedRows.filter((r) => members.includes(r.clientId));
-    return { industry, clients: members.length, current: aggregate(rr, cur), previous: aggregate(rr, prev) };
+    const now = aggregate(rr, cur);
+    return { industry, clients: members.length, current: now, previous: comparable(now, aggregate(rr, prev)) };
   });
 
   // A CSM is identified by email, or by name when only a name is on record; clients with neither share one "Unassigned" book.

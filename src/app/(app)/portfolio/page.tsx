@@ -170,7 +170,7 @@ export default async function PortfolioPage({ searchParams }: { searchParams: Pr
             { key: "users", header: "Users", align: "right" as const }, { key: "engagement", header: "Training Participation", align: "right" as const },
             { key: "change", header: `Δ vs ${prevLabel}`, align: "right" as const, hint: "Change in training participation" }, { key: "loggedIn", header: "Average Participation", align: "right" as const, hint: "Logged in ÷ active users" }, { key: "knowledge", header: "Knowledge", align: "right" as const }, { key: "retention", header: "Retention", align: "right" as const },
             ...(showPaths ? [{ key: "paths", header: "Path Completion", align: "right" as const, hint: "Completed ÷ assigned over the client's assigned paths, people assigned in the last 12 months (latest refresh)" }] : []),
-            ...(showMilestones ? [{ key: "milestones", header: "Milestones on Time", align: "right" as const, hint: "Milestones due in the period that were completed on time" }] : []),
+            ...(showMilestones ? [{ key: "milestones", header: "Milestones on Time", align: "right" as const, hint: ctx.isLive ? "Milestones due this calendar month so far that were completed on time (milestones are counted by month due)" : "Milestones due in the period that were completed on time" }] : []),
             ...(showAdoption ? [{ key: "adoption", header: "Adoption", align: "right" as const }] : []), { key: "health", header: "Health", align: "right" as const },
             { key: "risk", header: "Risk" }, ...(showDriver ? [{ key: "driver", header: "Main Driver (pts)", hint: "Factor with the largest weighted change in health score" }] : []),
           ]}

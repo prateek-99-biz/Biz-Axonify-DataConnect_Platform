@@ -2,7 +2,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { getAdapters } from "@/server/data";
 import type { ClientPeriodRow, ClientSummary, Result, SourceKind } from "@/server/data/ports";
-import { isMonth, MIN_TREND_PROGRESS, parsePeriodKey, periodKey, periodProgress, type Period, type PeriodProgress } from "@/server/metrics/period";
+import { isMonth, MIN_TREND_PROGRESS, openMonthAt, parsePeriodKey, periodKey, periodProgress, type Period, type PeriodProgress } from "@/server/metrics/period";
 import { monthPeriodRows } from "@/server/metrics/features";
 import type { Filters } from "./portfolio";
 
@@ -69,9 +69,7 @@ export async function loadContext(sp: SearchParams, opts: { live?: boolean; mont
   const pick = (k: "client" | "industry" | "period") => one(sp[k]) ?? saved[k];
 
   // The month of the refresh is not over unless the refresh ran on its last day.
-  const asOfDate = new Date(r.asOf);
-  const lastDay = new Date(Date.UTC(asOfDate.getUTCFullYear(), asOfDate.getUTCMonth() + 1, 0)).getUTCDate();
-  const openMonth = asOfDate.getUTCDate() < lastDay ? r.asOf.slice(0, 7) : null;
+  const openMonth = openMonthAt(r.asOf);
   const monthRows = mo?.status === "ok" ? monthPeriodRows(mo.data, openMonth) : [];
   const availableMonths = [...new Set(monthRows.map((x) => x.period))].sort();
   const liveMonth = availableMonths.at(-1) ?? null;

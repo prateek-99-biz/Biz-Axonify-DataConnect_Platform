@@ -33,8 +33,9 @@ export interface MilestoneTotals {
   onTime: number;
   late: number;
   notCompleted: number;
+  /** Completions recorded before the milestone was set up (Axonify "Legacy Completed"): shown, but not counted as due. */
   legacy: number;
-  /** Every milestone due: on time + late + not completed + legacy completions. */
+  /** Milestones due: on time + late + not completed. */
   due: number;
   /** On time ÷ due, AdminZone's "% Completed On Time". */
   onTimeRate: number | null;
@@ -48,7 +49,7 @@ export function milestoneTotals(rows: ClientMilestoneRow[], months?: Iterable<st
     (a, r) => ({ onTime: a.onTime + r.onTime, late: a.late + r.late, notCompleted: a.notCompleted + r.notCompleted, legacy: a.legacy + r.legacy, onTimeDays: a.onTimeDays + r.onTimeDays, lateDays: a.lateDays + r.lateDays }),
     { onTime: 0, late: 0, notCompleted: 0, legacy: 0, onTimeDays: 0, lateDays: 0 },
   );
-  const due = t.onTime + t.late + t.notCompleted + t.legacy;
+  const due = t.onTime + t.late + t.notCompleted;
   return {
     onTime: t.onTime, late: t.late, notCompleted: t.notCompleted, legacy: t.legacy, due,
     onTimeRate: ratio(t.onTime, due), avgDaysOnTime: ratio(t.onTimeDays, t.onTime), avgDaysLate: ratio(t.lateDays, t.late),

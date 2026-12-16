@@ -37,6 +37,12 @@ describe("milestones", () => {
     expect(jan.avgDaysOnTime).toBeCloseTo(5.8, 1);
     expect(jan.avgDaysLate).toBeCloseTo(120.3, 1);
   });
+  it("leaves legacy completions out of the milestones due, as the published formula does", () => {
+    const t = milestoneTotals([{ ...ms("2026-03", 10, 0, 0, 50, 0), legacy: 10 }]);
+    expect(t.due).toBe(10);
+    expect(t.onTimeRate).toBe(1);
+    expect(t.legacy).toBe(10);
+  });
   it("adds up the months of a period, and leaves empty months as zeros", () => {
     expect(milestoneTotals(rows, ["2026-01", "2026-02", "2026-03"]).onTime).toBe(83);
     expect(milestonesByMonth(rows, ["2026-02", "2026-03"]).map((m) => m.due)).toEqual([39, 0]);

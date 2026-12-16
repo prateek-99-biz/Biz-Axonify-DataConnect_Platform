@@ -7,7 +7,7 @@ import { db } from "@/server/db";
 import { loadContext, type SearchParams } from "@/server/services/context";
 import { buildPortfolio, DECLINE_THRESHOLD } from "@/server/services/portfolio";
 import { buildClientHeadline } from "@/server/services/attention";
-import { aggregate, contributingFactor, delta, lowActivity } from "@/server/metrics/calculations";
+import { aggregate, comparable, contributingFactor, delta, lowActivity } from "@/server/metrics/calculations";
 import { isMonth, periodChoices, periodKey, periodLabel, previousPeriod, quartersIn, yearAgo } from "@/server/metrics/period";
 import { monthsIn, quarterOfMonth } from "@/server/metrics/features";
 import { PathsMilestones } from "@/components/internal/paths-milestones";
@@ -71,8 +71,9 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   const cur = quartersIn(f.period);
   const prev = quartersIn(previousPeriod(f.period));
   const m = aggregate(rows, cur);
-  const mPrev = aggregate(rows, prev);
-  const mYa = aggregate(rows, quartersIn(yearAgo(f.period)));
+  // Blanked on participation and health where worked out another way (quarters before the monthly data): see comparable.
+  const mPrev = comparable(m, aggregate(rows, prev));
+  const mYa = comparable(m, aggregate(rows, quartersIn(yearAgo(f.period))));
   const hasData = rows.some((r) => cur.includes(r.period));
   const snapshotQuarter = monthView ? quarterOfMonth(periodKey(f.period)) : f.period.quarter ? periodKey(f.period) : cur.filter((q) => rows.some((r) => r.period === q)).at(-1);
   const base = `/clients/${clientId}`;
