@@ -92,6 +92,8 @@ The code for this is in place and stays switched off until the Google setup in O
 | D. Cloud Run job | Runs the sync inside Google Cloud | Most setup |
 
 ### Option B, steps
+**Ready-made:** `scripts/setup-unattended-refresh.sh` does every Google Cloud step below with this project's values filled in (project `cosmic-kite-473215-j8`, number `646248542457`, Vercel team `prateeks-projects-ec2aca9b`). An Owner of that project pastes it into Cloud Shell; it prints the four `GCP_` values for Vercel. Only the production deployment of `biz-axonify-data-connect-platform` can use the service account.
+
 **Google Cloud (admin)**
 1. Enable the *IAM Service Account Credentials API* and the *Security Token Service API*.
 2. Create a service account, for example `biz-dash-sync`.
