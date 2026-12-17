@@ -70,7 +70,7 @@ export function BasisGapNotice({ gaps, names, basis }: { gaps: BasisGap[]; names
         {gaps.map((g) => (
           <li key={g.clientId}>
             <span className="font-semibold">{names[g.clientId] ?? g.clientId}</span>: {fmtNumber(g.outside)} of {fmtNumber(g.allActive)} active users in {monthName(g.month)} are outside training programs.
-            Engagement is {fmtPct(g.allEngagement)} for all users and {fmtPct(g.programEngagement)} for the {fmtNumber(g.programActive)} in training programs.
+            Average Participation is {fmtPct(g.allEngagement)} for all users and {fmtPct(g.programEngagement)} for the {fmtNumber(g.programActive)} in training programs.
           </li>
         ))}
       </ul>
