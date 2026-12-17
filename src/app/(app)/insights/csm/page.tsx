@@ -104,7 +104,7 @@ export default async function CsmPortfolioPage({ searchParams }: { searchParams:
   });
   const summary = [
     `${books.length} CSM${books.length === 1 ? "" : "s"} look after ${assigned.length} account${assigned.length === 1 ? "" : "s"}${insights.clients.length > assigned.length ? `; ${insights.clients.length - assigned.length} account${insights.clients.length - assigned.length === 1 ? " has" : "s have"} no CSM on file` : ""}.`,
-    bestPart && books.length > 1 ? `${bestPart.name}'s book has the best participation (${fmtPct(bestPart.participation)}).` : "",
+    bestPart && books.length > 1 ? `${bestPart.name}'s book has the best training participation (${fmtPct(bestPart.participation)}).` : "",
     mostRisk && mostRisk.atRisk > 0 ? `${mostRisk.name} has the most accounts needing attention: ${mostRisk.atRisk} At Risk or Critical.` : "No CSM has an account in the At Risk or Critical bands.",
     quiet.length ? endSentence(`No notes or tasks logged in the last ${TOUCH_DAYS} days for ${quiet.map((b) => b.name).join(", ")}`) : "",
     ...sfOnlyBooks,
@@ -131,11 +131,11 @@ export default async function CsmPortfolioPage({ searchParams }: { searchParams:
               </div>
             </div>
             <div className="mt-4 grid grid-cols-2 gap-2">
-              <Stat label="Participation" value={fmtPct(b.participation)} />
+              <Stat label="Training Participation" value={fmtPct(b.participation)} />
               <Stat label="Knowledge" value={fmtPct(b.knowledge)} />
               <Stat label="Healthy" value={String(b.healthy)} tone="good" />
               <Stat label="At Risk or Critical" value={String(b.atRisk)} tone={b.atRisk > 0 ? "critical" : undefined} />
-              {insights.hasUsage && <Stat label="Engagement" value={fmtPct(b.engagement)} />}
+              {insights.hasUsage && <Stat label="Average Participation" value={fmtPct(b.engagement)} />}
               {insights.hasUsage && <Stat label="Max Adoption" value={fmtPct(b.maxAdoption)} />}
             </div>
             <p className="mt-3 text-[11px] text-slate-500">
@@ -150,8 +150,8 @@ export default async function CsmPortfolioPage({ searchParams }: { searchParams:
       </p>
 
       <Card>
-        <CardHeader title="CSM Performance" subtitle={`Participation, knowledge${insights.hasUsage ? " and engagement" : ""} of each CSM's accounts in ${label}`} />
-        <div className="p-4"><CompareBars data={chart} xKey="csm" series={[{ key: "participation", label: "Participation" }, { key: "knowledge", label: "Knowledge" }, ...(insights.hasUsage ? [{ key: "engagement", label: "Engagement" }] : [])]} /></div>
+        <CardHeader title="CSM Performance" subtitle={`Training participation, knowledge${insights.hasUsage ? " and average participation" : ""} of each CSM's accounts in ${label}`} />
+        <div className="p-4"><CompareBars data={chart} xKey="csm" series={[{ key: "participation", label: "Training Participation" }, { key: "knowledge", label: "Knowledge" }, ...(insights.hasUsage ? [{ key: "engagement", label: "Average Participation" }] : [])]} /></div>
       </Card>
 
       <Card>

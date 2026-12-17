@@ -59,6 +59,28 @@ export function SingleLine({ data, xKey, yKey, label, format = "pct", height = 2
   );
 }
 
+/** Several series on one axis, such as training participation beside Average Participation, with a legend. */
+export function MultiLine({ data, xKey, series, format = "pct", height = 260 }: {
+  data: Row[]; xKey: string; series: { key: string; label: string; accent: keyof typeof ACCENT_INDEX }[]; format?: Fmt; height?: number;
+}) {
+  const t = useChartTheme();
+  const f = fmt(format);
+  return (
+    <Frame height={height} label={`${series.map((s) => s.label).join(" and ")} by month`}>
+      <LineChart data={data} margin={{ top: 12, right: 16, bottom: 0, left: 0 }}>
+        <CartesianGrid stroke={t.grid} vertical={false} />
+        <XAxis dataKey={xKey} tick={{ fontSize: 11, fill: t.tick }} tickLine={false} axisLine={false} dy={6} minTickGap={18} />
+        <YAxis tick={{ fontSize: 11, fill: t.tick }} tickLine={false} axisLine={false} tickFormatter={f} width={44} domain={axisDomain(format)} />
+        <Tooltip formatter={(v) => f(Number(v))} contentStyle={t.tooltip} labelStyle={{ color: t.tooltip.color, fontWeight: 600 }} itemStyle={{ color: t.tooltip.color }} />
+        <Legend itemSorter={null} wrapperStyle={{ fontSize: 12 }} iconType="circle" iconSize={8} formatter={(v) => <span style={{ color: t.tick }}>{v}</span>} />
+        {series.map((s) => (
+          <Line key={s.key} isAnimationActive={false} type="monotone" dataKey={s.key} name={s.label} stroke={t.color({ key: s.key, label: s.label }, ACCENT_INDEX[s.accent])} strokeWidth={2.5} dot={{ r: 3 }} activeDot={{ r: 5 }} connectNulls={false} />
+        ))}
+      </LineChart>
+    </Frame>
+  );
+}
+
 export function DualAxisLine({ data, xKey, left, right, height = 300 }: {
   data: Row[]; xKey: string; left: { key: string; label: string; format: Fmt }; right: { key: string; label: string; format: Fmt }; height?: number;
 }) {

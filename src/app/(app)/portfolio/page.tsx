@@ -157,7 +157,7 @@ export default async function PortfolioPage({ searchParams }: { searchParams: Pr
 
       {showIndustry && (
         <Card>
-          <CardHeader title="Industry Benchmark" subtitle={`Participation by industry, ${label} vs ${prevLabel}`} />
+          <CardHeader title="Industry Benchmark" subtitle={`Training participation by industry, ${label} vs ${prevLabel}`} />
           <div className="p-4"><CompareBars entities data={industryChart} xKey="industry" series={[{ key: label, label }, { key: prevLabel, label: prevLabel }]} /></div>
         </Card>
       )}

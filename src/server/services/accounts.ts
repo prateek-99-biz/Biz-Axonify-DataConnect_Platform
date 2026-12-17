@@ -29,6 +29,8 @@ export interface AccountCard {
   healthDeltaPts: number | null;
   participation: number | null;
   participationDeltaPts: number | null;
+  /** Logged in ÷ active users: Axonify's Average Participation, any use of the platform. */
+  averageParticipation: number | null;
   declining: boolean;
   knowledge: number | null;
   users: number | null;
@@ -74,11 +76,11 @@ export function buildAccountCards(clients: ClientSummary[], rows: ClientPeriodRo
   };
   const withData: AccountCard[] = view.clients.map((v: ClientRowView) => ({
     ...base(v.client), risk: v.risk, health: v.current.healthScore, healthDeltaPts: v.healthDelta.abs,
-    participation: v.current.participationRate, participationDeltaPts: v.participationDelta.abs == null ? null : v.participationDelta.abs * 100,
+    participation: v.current.participationRate, participationDeltaPts: v.participationDelta.abs == null ? null : v.participationDelta.abs * 100, averageParticipation: v.current.loggedInRate,
     declining: v.declining, knowledge: v.current.avgKnowledge, users: v.current.registeredUsers, noData: false, dataCheck: lowActivity(v.current),
   }));
   const without: AccountCard[] = view.noDataClients.map((c) => ({
-    ...base(c), risk: "unknown", health: null, healthDeltaPts: null, participation: null, participationDeltaPts: null, declining: false, knowledge: null, users: null, noData: true, dataCheck: false,
+    ...base(c), risk: "unknown", health: null, healthDeltaPts: null, participation: null, participationDeltaPts: null, averageParticipation: null, declining: false, knowledge: null, users: null, noData: true, dataCheck: false,
   }));
   return [...withData, ...without].sort((a, b) => rank(a) - rank(b) || (a.health ?? Infinity) - (b.health ?? Infinity) || a.name.localeCompare(b.name));
 }
@@ -143,7 +145,7 @@ export function watchAction(risk: RiskLevel, streak: number): WatchAction {
   return risk === "critical" ? "Escalate" : risk === "at_risk" || streak >= 2 ? "Review" : "Monitor";
 }
 
-export interface WatchRow { clientId: string; name: string; csm: string; participation: number | null; changePts: number | null; knowledge: number | null; streak: number; risk: RiskLevel; action: WatchAction }
+export interface WatchRow { clientId: string; name: string; csm: string; participation: number | null; averageParticipation: number | null; changePts: number | null; knowledge: number | null; streak: number; risk: RiskLevel; action: WatchAction }
 
 /** Accounts whose participation fell by the decline threshold or more, worst first. */
 export function buildWatchlist(views: ClientRowView[], rows: ClientPeriodRow[], period: Period, inProgress = false): WatchRow[] {
@@ -153,7 +155,7 @@ export function buildWatchlist(views: ClientRowView[], rows: ClientPeriodRow[], 
     .map((v) => {
       const streak = declineStreak(rows.filter((r) => r.clientId === v.client.id), period);
       return {
-        clientId: v.client.id, name: v.client.name, csm: v.client.csmName || "Unassigned", participation: v.current.participationRate,
+        clientId: v.client.id, name: v.client.name, csm: v.client.csmName || "Unassigned", participation: v.current.participationRate, averageParticipation: v.current.loggedInRate,
         changePts: (v.participationDelta.abs ?? 0) * 100, knowledge: v.current.avgKnowledge, streak, risk: v.risk, action: watchAction(v.risk, streak),
       };
     })

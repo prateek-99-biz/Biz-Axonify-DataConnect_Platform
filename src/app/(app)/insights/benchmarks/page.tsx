@@ -18,8 +18,8 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 interface Measure { key: string; label: string; words: string; pick: (c: ClientInsight) => number | null; usage: boolean; inSentences: boolean }
 
 const MEASURES: Measure[] = [
-  { key: "participation", label: "Participation", words: "participation", pick: (c) => c.health?.participationRate ?? null, usage: false, inSentences: true },
-  { key: "engagement", label: "Engagement", words: "engagement", pick: (c) => c.usage.engagement, usage: true, inSentences: true },
+  { key: "participation", label: "Training Participation", words: "training participation", pick: (c) => c.health?.participationRate ?? null, usage: false, inSentences: true },
+  { key: "engagement", label: "Average Participation", words: "average participation", pick: (c) => c.usage.engagement, usage: true, inSentences: true },
   { key: "knowledge", label: "Knowledge", words: "knowledge", pick: (c) => c.health?.avgKnowledge ?? null, usage: false, inSentences: true },
   { key: "max", label: "Max Adoption", words: "Max adoption", pick: (c) => (c.hasUsage ? c.usage.maxAdoption : null), usage: true, inSentences: true },
   { key: "comms", label: "Broadcast Reach", words: "broadcast reach", pick: (c) => (c.hasUsage ? c.usage.commsReach : null), usage: true, inSentences: true },

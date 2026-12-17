@@ -71,7 +71,7 @@ export default async function AccountHealthPage({ searchParams }: { searchParams
     clientsYearAgo > 0 ? `The client base is ${withData.length} client${withData.length === 1 ? "" : "s"}, against ${clientsYearAgo} in ${yaLabel} (${withData.length - clientsYearAgo >= 0 ? "+" : "−"}${Math.abs(withData.length - clientsYearAgo)}).` : "",
     healthKnown ? `Health across all clients' users together is ${fmtHealth(k.current.healthScore)} out of 100${healthChange != null ? `, ${healthChange >= 0 ? "up" : "down"} ${Math.abs(healthChange).toFixed(1)} points on ${prevLabel}` : ""}.` : "",
     toCheck.length ? `Check the data for ${toCheck.map((c) => `${c.client.name} (${fmtNumber(c.health!.activeUsers)} active of ${fmtNumber(c.health!.registeredUsers)} registered)`).join(", ")}: so few people are active that the account may be winding down or its users moved. Its scores are left out of the line below.` : "",
-    worst && healthKnown && worst !== best ? `${worst.client.name} needs the most attention (health ${fmtHealth(worst.health?.healthScore)}, participation ${fmtPct(worst.health?.participationRate)}); ${best?.client.name} is the healthiest (${fmtHealth(best?.health?.healthScore)}).` : "",
+    worst && healthKnown && worst !== best ? `${worst.client.name} needs the most attention (health ${fmtHealth(worst.health?.healthScore)}, training participation ${fmtPct(worst.health?.participationRate)}); ${best?.client.name} is the healthiest (${fmtHealth(best?.health?.healthScore)}).` : "",
   ];
 
   // ---- Focus account ----
@@ -140,26 +140,26 @@ export default async function AccountHealthPage({ searchParams }: { searchParams
         </div>
         <div className="grid gap-3 p-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
           <Stat label="Health Score" value={fmtHealth(fh?.healthScore)} note={<Change value={fh?.healthScore != null && fp?.healthScore != null ? (fh.healthScore - fp.healthScore) / 100 : null} />} />
-          <Stat label="Participation" value={fmtPct(fh?.participationRate)} note={<Change value={fh?.participationRate != null && fp?.participationRate != null ? fh.participationRate - fp.participationRate : null} />} />
-          <Stat label="Engagement" value={fmtPct(focus.usage.engagement)} note={<Change value={focus.usage.engagement != null && focus.usagePrev.engagement != null ? focus.usage.engagement - focus.usagePrev.engagement : null} />} />
+          <Stat label="Training Participation" value={fmtPct(fh?.participationRate)} note={<Change value={fh?.participationRate != null && fp?.participationRate != null ? fh.participationRate - fp.participationRate : null} />} />
+          <Stat label="Average Participation" value={fmtPct(focus.usage.engagement)} note={<Change value={focus.usage.engagement != null && focus.usagePrev.engagement != null ? focus.usage.engagement - focus.usagePrev.engagement : null} />} />
           <Stat label="Knowledge" value={fmtPct(fh?.avgKnowledge)} note={<Change value={fh?.avgKnowledge != null && fp?.avgKnowledge != null ? fh.avgKnowledge - fp.avgKnowledge : null} />} />
           <Stat label="Features in Use" value={focus.hasUsage ? `${focus.usage.featuresUsed} of ${FEATURES.length}` : "—"} note={focus.hasUsage ? `${focus.usagePrev.featuresUsed} in ${prevLabel}` : undefined} />
           <Stat label="Max Adoption" value={focus.hasUsage ? fmtPct(focus.usage.maxAdoption) : "—"} note={focus.hasUsage ? <Change value={focus.usage.maxAdoption != null && focus.usagePrev.maxAdoption != null ? focus.usage.maxAdoption - focus.usagePrev.maxAdoption : null} /> : undefined} />
         </div>
-        <p className="px-5 pb-1 text-[11px] text-slate-500">Changes are against {prevLabel}. Engagement is people who logged in ÷ active users; participation is people who completed training ÷ active users. Both are for an average month, as in Axonify&apos;s Participation report.</p>
+        <p className="px-5 pb-1 text-[11px] text-slate-500">Changes are against {prevLabel}. Average Participation is people who logged in ÷ active users, so it counts any use of the platform; Training Participation is people who completed training ÷ active users. Both are for an average month, as in Axonify&apos;s Participation report.</p>
 
         <div className="grid gap-6 border-t hairline p-5 lg:grid-cols-2">
           <div>
             <h3 className="text-sm font-semibold">What Makes Up the Health Score</h3>
-            <p className="mb-2 text-xs text-slate-500">Health Score = 50% participation + 50% knowledge. The bar is the measure; the number on the right is the points it adds out of 100.</p>
-            <MeterRow label={`Participation (${HEALTH_WEIGHTS.participation * 100}%)`} value={fh?.participationRate ?? null} display={contribution(fh?.participationRate, HEALTH_WEIGHTS.participation)?.toFixed(0) ?? "—"} tone="good" />
+            <p className="mb-2 text-xs text-slate-500">Health Score = 50% training participation + 50% knowledge. The bar is the measure; the number on the right is the points it adds out of 100.</p>
+            <MeterRow label={`Training Participation (${HEALTH_WEIGHTS.participation * 100}%)`} value={fh?.participationRate ?? null} display={contribution(fh?.participationRate, HEALTH_WEIGHTS.participation)?.toFixed(0) ?? "—"} tone="good" />
             <MeterRow label={`Knowledge (${HEALTH_WEIGHTS.knowledge * 100}%)`} value={fh?.avgKnowledge ?? null} display={contribution(fh?.avgKnowledge, HEALTH_WEIGHTS.knowledge)?.toFixed(0) ?? "—"} tone="purple" />
             <p className="mt-2 text-xs text-slate-500">Bands: Healthy 75 and above, Moderate 60, At Risk 45, Critical below 45.</p>
           </div>
           <div>
             <h3 className="text-sm font-semibold">Other Signals Worth Watching</h3>
             <p className="mb-2 text-xs text-slate-500">Not part of the score, but they show how widely the platform is used. The black tick is the figure for all clients&apos; users taken together.</p>
-            <MeterRow label="Engagement" value={focus.usage.engagement} marker={insights.total.usage.engagement} markerLabel="All clients" tone="orange" />
+            <MeterRow label="Average Participation" value={focus.usage.engagement} marker={insights.total.usage.engagement} markerLabel="All clients" tone="orange" />
             <MeterRow label="Licence Use" value={focus.licenceUse} display={fmtPct(focus.licenceUse, 0)} note={focus.licenceUse == null ? "Needs licences in the Salesforce file" : "Average active users ÷ licences"} tone="blue" />
             <MeterRow label="Features in Use" value={focus.usage.featureBreadth} display={focus.hasUsage ? `${focus.usage.featuresUsed}/${FEATURES.length}` : "—"} tone="good" />
             <MeterRow label="Max Adoption" value={focus.usage.maxAdoption} marker={insights.total.usage.maxAdoption} markerLabel="All clients" tone="purple" />
@@ -174,7 +174,7 @@ export default async function AccountHealthPage({ searchParams }: { searchParams
             <p className="mb-2 text-xs text-slate-500">The latest months of {label}, newest first, so last month can be read against the one before.</p>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[520px] text-sm">
-                <thead className="text-left text-[11px] uppercase tracking-wider text-slate-500"><tr><th className="py-1.5 font-semibold">Month</th><th className="py-1.5 text-right font-semibold">Active Users</th><th className="py-1.5 text-right font-semibold">Engagement</th><th className="py-1.5 text-right font-semibold">Training</th><th className="py-1.5 text-right font-semibold">Max Questions</th><th className="py-1.5 text-right font-semibold">Learning Hours</th></tr></thead>
+                <thead className="text-left text-[11px] uppercase tracking-wider text-slate-500"><tr><th className="py-1.5 font-semibold">Month</th><th className="py-1.5 text-right font-semibold">Active Users</th><th className="py-1.5 text-right font-semibold">Average Participation</th><th className="py-1.5 text-right font-semibold">Training</th><th className="py-1.5 text-right font-semibold">Max Questions</th><th className="py-1.5 text-right font-semibold">Learning Hours</th></tr></thead>
                 <MonthRows insight={focus} months={monthRows} />
               </table>
             </div>
@@ -188,7 +188,7 @@ export default async function AccountHealthPage({ searchParams }: { searchParams
           columns={[
             { key: "account", header: "Account" }, { key: "csm", header: "CSM" },
             ...(showLicences ? [{ key: "licences", header: "Licences", align: "right" as const }, { key: "use", header: "Licence Use", align: "right" as const, hint: "Average active users ÷ licences" }] : []),
-            { key: "participation", header: "Participation", align: "right" }, { key: "engagement", header: "Engagement", align: "right", hint: "Logged in ÷ active users" },
+            { key: "participation", header: "Training Participation", align: "right", hint: "Trained ÷ active users" }, { key: "engagement", header: "Average Participation", align: "right", hint: "Logged in ÷ active users" },
             { key: "knowledge", header: "Knowledge", align: "right" }, { key: "health", header: "Health", align: "right" }, { key: "status", header: "Status" },
             ...(showRenewal ? [{ key: "renewal", header: "Renewal" }] : []),
           ]} />

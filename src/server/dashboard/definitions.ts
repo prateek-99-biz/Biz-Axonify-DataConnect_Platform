@@ -5,6 +5,7 @@
  */
 export const KPI_DEFS = {
   participation: "Training users ÷ active users. Axonify's Participation report calls this 'Average Training Participation'; its 'Average Participation' counts logged-in users instead.",
+  averageParticipation: "Logged-in users ÷ active users (Axonify: 'Average Participation'). It counts everyone who used the platform for anything, training, Max, broadcasts, chat or communities, so it reads higher than training participation.",
   frequency: "Average days active in the last 30 days per logged-in user, weighted across teams by logged-in users (Axonify: 'Average Frequency (Days)').",
   activeUsers: "Employees in Axonify's default Participation view, 'Users in Active Training Programs' ('Number of Employees'). Axonify's 'All Users' view can be larger when some users are not in an active program. Parent teams are not added to their sub-teams.",
   loggedIn: "Active users with at least one session in the last 30 days (Axonify: 'Employees Logged In').",

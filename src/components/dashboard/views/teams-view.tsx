@@ -18,6 +18,7 @@ const STATUS_DOT: Record<TeamStatus, string> = { High: "bg-brand", Medium: "bg-a
 const COLS = [
   { key: "team", header: "Team" },
   { key: "participation", header: "Team Training Participation", align: "right" as const },
+  { key: "averageParticipation", header: "Team Average Participation", align: "right" as const },
   { key: "frequency", header: "Team Frequency (Days)", align: "right" as const },
   { key: "users", header: "Team Active Users", align: "right" as const },
   { key: "status", header: "Status" },
@@ -28,6 +29,7 @@ const toRow = (r: TeamRow): TableRow => ({
   cells: {
     team: { v: r.team.name },
     participation: { v: r.participation, node: fmtPct(r.participation, 0) },
+    averageParticipation: { v: r.averageParticipation, node: fmtPct(r.averageParticipation, 0) },
     frequency: { v: r.frequency, node: r.frequency == null ? "\u2014" : r.frequency.toFixed(1) },
     users: { v: r.activeUsers, node: fmtNumber(r.activeUsers) },
     status: { v: r.status, node: <StatusDot status={r.status} /> },

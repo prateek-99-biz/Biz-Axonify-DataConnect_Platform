@@ -179,7 +179,7 @@ export function usageDrops(insights: ClientInsight[]): UsageDrop[] {
     const base = { clientId: c.client.id, name: c.client.name, csm: c.client.csmName || "Unassigned" };
     const e = c.usage.engagement != null && c.usagePrev.engagement != null ? c.usage.engagement - c.usagePrev.engagement : null;
     if (e != null && e <= ENGAGEMENT_DROP) {
-      out.push({ ...base, what: "Engagement", severity: e <= 2 * ENGAGEMENT_DROP ? "critical" : "warning", detail: `Logged-in share fell ${(Math.abs(e) * 100).toFixed(1)} pts to ${((c.usage.engagement ?? 0) * 100).toFixed(1)}%.` });
+      out.push({ ...base, what: "Average Participation", severity: e <= 2 * ENGAGEMENT_DROP ? "critical" : "warning", detail: `Average participation (logged in) fell ${(Math.abs(e) * 100).toFixed(1)} pts to ${((c.usage.engagement ?? 0) * 100).toFixed(1)}%.` });
     }
     // At the same pace: a quarter in progress is compared per day of data, not as a part total against a whole one.
     const m = c.maxChange;
@@ -228,11 +228,11 @@ export const LEADER_METRICS: LeaderMetric[] = [
   { key: "maxQueries", label: "Most Max Questions", group: "AI", format: "count", needsSize: false,
     question: "Who has asked Max the most questions in total?", how: "All questions asked to Max in the period.",
     value: (c) => (c.usage.maxQueries > 0 ? c.usage.maxQueries : null) },
-  { key: "participation", label: "Best Participation", group: "Engagement", format: "pct", needsSize: true,
+  { key: "participation", label: "Best Training Participation", group: "Engagement", format: "pct", needsSize: true,
     question: "Who has the best training participation?", how: "Active users who completed training ÷ active users, in an average month (Axonify's Average Training Participation; the Health Score input).",
     value: (c) => c.health?.participationRate ?? null },
-  { key: "engagement", label: "Highest Engagement", group: "Engagement", format: "pct", needsSize: true,
-    question: "Who has the highest engagement?", how: "Active users who logged in ÷ active users, in an average month (Axonify's Average Participation).",
+  { key: "engagement", label: "Highest Average Participation", group: "Engagement", format: "pct", needsSize: true,
+    question: "Who has the highest average participation, counting any use of the platform?", how: "Active users who logged in ÷ active users, in an average month (Axonify's Average Participation).",
     value: (c) => c.usage.engagement },
   { key: "commsReach", label: "Most Communications Use", group: "Engagement", format: "pct", needsSize: true,
     question: "Who uses communications (broadcasts) the most?", how: "Share of active users who opened a broadcast in an average month.",
@@ -240,8 +240,8 @@ export const LEADER_METRICS: LeaderMetric[] = [
   { key: "userGrowth", label: "Biggest Growth This Year", group: "Growth", format: "growth", needsSize: true,
     question: "Which client has grown the most this year?", how: `Change in people logging in per month against the same months a year earlier. Accounts that nobody uses do not count, and clients with fewer than ${MIN_RANKED_USERS} people logging in a year earlier are left out.`,
     value: (c) => c.userGrowth },
-  { key: "participationGain", label: "Biggest Participation Gain", group: "Growth", format: "pts", needsSize: true,
-    question: "Whose participation improved most over the year?", how: `Participation now minus participation in the same period a year earlier, in points. Clients that were not yet live a year earlier (fewer than ${MIN_RANKED_USERS} people logging in a month) are left out, so a launch does not count as improvement.`,
+  { key: "participationGain", label: "Biggest Training Participation Gain", group: "Growth", format: "pts", needsSize: true,
+    question: "Whose training participation improved most over the year?", how: `Training participation now minus training participation in the same period a year earlier, in points. Clients that were not yet live a year earlier (fewer than ${MIN_RANKED_USERS} people logging in a month) are left out, so a launch does not count as improvement.`,
     value: (c) => c.participationGainYoY },
   { key: "knowledge", label: "Highest Knowledge", group: "Learning", format: "pct", needsSize: true,
     question: "Whose people know their material best?", how: "Average current knowledge score across every learner and topic.",
@@ -293,8 +293,8 @@ export function healthyVsStruggling(insights: ClientInsight[]) {
   const healthy = insights.filter((c) => c.risk === "healthy" || c.risk === "moderate");
   const struggling = insights.filter((c) => c.risk === "at_risk" || c.risk === "critical");
   const measures: { key: string; label: string; pick: (c: ClientInsight) => number | null }[] = [
-    { key: "participation", label: "Participation", pick: (c) => c.health?.participationRate ?? null },
-    { key: "engagement", label: "Engagement", pick: (c) => c.usage.engagement },
+    { key: "participation", label: "Training Participation", pick: (c) => c.health?.participationRate ?? null },
+    { key: "engagement", label: "Average Participation", pick: (c) => c.usage.engagement },
     { key: "knowledge", label: "Knowledge", pick: (c) => c.health?.avgKnowledge ?? null },
     { key: "max", label: "Max Adoption", pick: (c) => (c.hasUsage ? c.usage.maxAdoption : null) },
     { key: "comms", label: "Broadcast Reach", pick: (c) => (c.hasUsage ? c.usage.commsReach : null) },

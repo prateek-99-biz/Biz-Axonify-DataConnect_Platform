@@ -13,7 +13,7 @@ export const NAV: NavItem[] = [
   { href: "/clients", label: "Clients", icon: Building2, perm: "clients:read", group: "Analyse", hint: "Directory and client profiles" },
   { href: "/clients/compare", label: "Compare Clients", icon: GitCompareArrows, perm: "clients:read", group: "Analyse", hint: "Side by side, by quarter" },
   { href: "/qbr", label: "Client Dashboards", icon: Presentation, perm: "dashboard:read", group: "Analyse", hint: "Quarterly review pages" },
-  { href: "/insights/leaderboard", label: "Client Leaderboard", icon: Medal, perm: "dashboard:internal", group: "Insights", hint: "Who leads on AI, engagement and growth" },
+  { href: "/insights/leaderboard", label: "Client Leaderboard", icon: Medal, perm: "dashboard:internal", group: "Insights", hint: "Who leads on AI, participation and growth" },
   { href: "/insights/health", label: "Account Health", icon: HeartPulse, perm: "dashboard:internal", group: "Insights", hint: "Every account's health and what drives it" },
   { href: "/insights/benchmarks", label: "Benchmarks and Features", icon: Trophy, perm: "dashboard:internal", group: "Insights", hint: "A client against its peers, feature by feature" },
   { href: "/insights/ai", label: "Max AI Usage", icon: Bot, perm: "dashboard:internal", group: "Insights", hint: "Who asks Max, how often, and how it answers" },

@@ -48,7 +48,7 @@ describe("Insights pages render with mock data", { timeout: 60_000 }, () => {
 
   it("Client Leaderboard ranks clients on AI, engagement, growth and communications", async () => {
     const html = await render(import("./leaderboard/page"), period);
-    for (const text of ["Client Leaderboard", "Who Leads", "Most AI Use", "Widest Max Adoption", "Best Participation", "Highest Engagement", "Biggest Growth This Year", "Most Communications Use", "Rank Every Client", "Overall Standings"]) expect(html).toContain(text);
+    for (const text of ["Client Leaderboard", "Who Leads", "Most AI Use", "Widest Max Adoption", "Best Training Participation", "Highest Average Participation", "Biggest Growth This Year", "Most Communications Use", "Rank Every Client", "Overall Standings"]) expect(html).toContain(text);
     const byGrowth = await render(import("./leaderboard/page"), { ...period, by: "userGrowth" });
     expect(byGrowth).toContain("Which client has grown the most this year?");
   });

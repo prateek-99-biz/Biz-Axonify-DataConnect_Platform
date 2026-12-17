@@ -44,7 +44,7 @@ const rank = (r: RiskLevel) => (r === "critical" ? 0 : r === "at_risk" ? 1 : 2);
 
 /** The one phrase that explains a client's row. A real participation drop comes first, because it is the thing a CSM can act on. */
 function changePhrase(c: ClientRowView, prevLabel: string): string | null {
-  if (c.declining && c.participationDelta.abs != null) return `Participation ${signed(c.participationDelta.abs * 100)} pts vs ${prevLabel}`;
+  if (c.declining && c.participationDelta.abs != null) return `Training participation ${signed(c.participationDelta.abs * 100)} pts vs ${prevLabel}`;
   if (c.topFactor && Math.abs(c.topFactor.points) >= 0.05) return `${c.topFactor.label} ${signed(c.topFactor.points)} health pts vs ${prevLabel}`;
   return null;
 }
@@ -94,7 +94,7 @@ export function buildClientHeadline(i: {
   const headline = `${riskLabel(i.risk)}: health is ${h}${move}`;
 
   if (i.dataCheck) points.push(`Only ${i.dataCheck.active} of ${i.dataCheck.registered} registered users are active, which looks like a data problem. Check Axonify before acting.`);
-  if (i.declining && i.participationPts != null) points.push(`Participation fell ${Math.abs(i.participationPts).toFixed(1)} pts against ${i.prevLabel}.`);
+  if (i.declining && i.participationPts != null) points.push(`Training participation fell ${Math.abs(i.participationPts).toFixed(1)} pts against ${i.prevLabel}.`);
   if (i.factor && Math.abs(i.factor.points) >= 0.05) points.push(`${i.factor.label} moved health most (${signed(i.factor.points)} pts).`);
   if (i.renewalDate) {
     const days = daysUntil(i.renewalDate, i.today);

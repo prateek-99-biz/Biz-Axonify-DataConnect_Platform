@@ -14,7 +14,7 @@ export function NeedsAttention({ attention, scopeCount, periodLabel, periodKey, 
     return (
       <Card className="p-5">
         <p className="text-lg font-semibold">Health isn’t available for {periodLabel}</p>
-        <p className="mt-1 max-w-2xl text-sm text-slate-600">Knowledge is only recorded for the latest quarter, so Critical and At Risk can’t be worked out for this one. {declining > 0 ? `${declining} of ${scopeCount} clients lost participation.` : "No client lost participation."} Choose the latest quarter to see who needs attention.</p>
+        <p className="mt-1 max-w-2xl text-sm text-slate-600">Knowledge is only recorded for the latest quarter, so Critical and At Risk can’t be worked out for this one. {declining > 0 ? `${declining} of ${scopeCount} clients lost training participation.` : "No client lost training participation."} Choose the latest quarter to see who needs attention.</p>
       </Card>
     );
   }
@@ -27,7 +27,7 @@ export function NeedsAttention({ attention, scopeCount, periodLabel, periodKey, 
           <CircleCheck className="h-9 w-9 shrink-0 text-brand-ink" aria-hidden />
           <div>
             <p className="text-lg font-semibold">All {scopeCount} clients are on track</p>
-            <p className="text-sm text-slate-600">None is Critical, At Risk or losing participation in {periodLabel}.</p>
+            <p className="text-sm text-slate-600">None is Critical, At Risk or losing training participation in {periodLabel}.</p>
           </div>
         </div>
       </Card>
@@ -48,7 +48,7 @@ export function NeedsAttention({ attention, scopeCount, periodLabel, periodKey, 
           <div className="mt-4 flex flex-wrap gap-1.5">
             {critical > 0 && <Badge tone="critical">{critical} Critical</Badge>}
             {atRisk > 0 && <Badge tone="warn">{atRisk} At Risk</Badge>}
-            {declining > 0 && <Badge tone="neutral" title="Participation fell 3 points or more against the previous quarter">{declining} Losing Participation</Badge>}
+            {declining > 0 && <Badge tone="neutral" title="Training participation fell 3 points or more against the previous quarter">{declining} Losing Training Participation</Badge>}
           </div>
         </div>
 

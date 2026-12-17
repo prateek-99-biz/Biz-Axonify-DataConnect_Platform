@@ -47,7 +47,7 @@ describe("buildAttention", () => {
       row("x", "at_risk", 50, { declining: true, partPts: -33.3, factor: { label: "Participation", points: -16.6 } }),
       row("y", "critical", 40, { factor: { label: "Knowledge", points: -2.4 } }),
     ], today, "Q3 2026").items.sort((p, q) => p.clientId.localeCompare(q.clientId));
-    expect(x.change).toBe("Participation −33.3 pts vs Q3 2026");
+    expect(x.change).toBe("Training participation −33.3 pts vs Q3 2026");
     expect(y.change).toBe("Knowledge −2.4 health pts vs Q3 2026");
   });
 
@@ -77,7 +77,7 @@ describe("buildClientHeadline", () => {
 
   it("adds the participation drop, the biggest mover and the renewal", () => {
     const h = buildClientHeadline({ ...base, risk: "at_risk", health: 50, healthDeltaPts: -5, declining: true, participationPts: -12.34, factor: { label: "Participation", points: -6.2 }, renewalDate: "2026-12-15" });
-    expect(h.points).toEqual(["Participation fell 12.3 pts against Q3 2026.", "Participation moved health most (−6.2 pts).", "Renews on 2026-12-15, in 43 days."]);
+    expect(h.points).toEqual(["Training participation fell 12.3 pts against Q3 2026.", "Participation moved health most (−6.2 pts).", "Renews on 2026-12-15, in 43 days."]);
   });
 
   it("says so when there is no score, and when a renewal date has passed", () => {

@@ -51,6 +51,7 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
     cells: {
       account: { v: w.name }, csm: { v: w.csm },
       participation: { v: w.participation, node: fmtPct(w.participation) },
+      averageParticipation: { v: w.averageParticipation, node: fmtPct(w.averageParticipation) },
       change: { v: w.changePts, node: <span className="text-critical">{w.changePts == null ? "—" : `${signed(w.changePts)} pts`}</span> },
       knowledge: { v: w.knowledge, node: fmtPct(w.knowledge) },
       streak: { v: w.streak, node: `${w.streak} ${unit}${w.streak === 1 ? "" : "s"}` },
@@ -102,14 +103,14 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
       </Card>
 
       <Card>
-        <CardHeader title="Participation Watchlist" subtitle={`Accounts whose participation fell 3 points or more against the previous ${unit}, worst first`} />
+        <CardHeader title="Training Participation Watchlist" subtitle={`Accounts whose training participation, a health score input, fell 3 points or more against the previous ${unit}, worst first. Average Participation shows whether people still use the platform for other things.`} />
         {watch.length === 0 ? (
-          <EmptyState title="Nothing on the watchlist">No account lost 3 points of participation or more.</EmptyState>
+          <EmptyState title="Nothing on the watchlist">No account lost 3 points of training participation or more.</EmptyState>
         ) : (
           <DataTable searchable={false} canExport={can(user.role, "export:csv")} exportName={`watchlist-${period}`}
             columns={[
               { key: "account", header: "Account" }, { key: "csm", header: "CSM" },
-              { key: "participation", header: "Participation", align: "right" }, { key: "change", header: "Change", align: "right" },
+              { key: "participation", header: "Training Participation", align: "right" }, { key: "change", header: "Change", align: "right" }, { key: "averageParticipation", header: "Average Participation", align: "right", hint: "Logged in ÷ active users" },
               { key: "knowledge", header: "Knowledge", align: "right" }, { key: "streak", header: "Declining For", align: "right" }, { key: "action", header: "Suggested Action" },
             ]} rows={rows} />
         )}
@@ -121,7 +122,7 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
 
       {insights.hasUsage && (
         <Card>
-          <CardHeader title="Usage Drops" subtitle="Sharp falls against the previous period: engagement down 10 points or more, Max questions down 40% or more, or broadcast reach down 15 points or more" />
+          <CardHeader title="Usage Drops" subtitle="Sharp falls against the previous period: average participation down 10 points or more, Max questions down 40% or more, or broadcast reach down 15 points or more" />
           {drops.length === 0 ? (
             <EmptyState title="No sharp drops">{openMonth ? "Feature, Max and broadcast use is counted by calendar month, so falls show once the month is over. Choose a finished month or a quarter under Period." : ctx.filters.inProgress ? "The period is less than half over, so falls are not flagged yet." : "No client's engagement, Max use or broadcast reach fell sharply."}</EmptyState>
           ) : (

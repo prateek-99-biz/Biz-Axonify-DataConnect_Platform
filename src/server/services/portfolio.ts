@@ -151,7 +151,7 @@ export function deriveAlerts(view: PortfolioView, period: Period): DerivedAlert[
     }
     if (c.declining) {
       out.push({ key: `decline:${c.client.id}:${p}`, clientId: c.client.id, clientName: c.client.name, severity: "warning",
-        title: "Declining Participation", detail: `Participation fell ${Math.abs((c.participationDelta.abs ?? 0) * 100).toFixed(1)} pts vs the previous period.` });
+        title: "Declining Training Participation", detail: `Training participation fell ${Math.abs((c.participationDelta.abs ?? 0) * 100).toFixed(1)} pts vs the previous period.` });
     }
   }
   return out.sort((a, b) => (a.severity === b.severity ? 0 : a.severity === "critical" ? -1 : 1));

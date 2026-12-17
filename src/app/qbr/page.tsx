@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { SourceUnavailable, Card, CardHeader } from "@/components/ui/primitives";
 import { KpiStrip, KpiTile, PageHeader, ScopeTag } from "@/components/dashboard/primitives";
-import { SingleLine } from "@/components/dashboard/dash-charts";
+import { MultiLine, SingleLine } from "@/components/dashboard/dash-charts";
 import { QBR_PAGES } from "@/components/dashboard/pages";
 import { House } from "lucide-react";
 import { headline, monthAxisLabel, monthLabel, perLoggedIn } from "@/server/dashboard/calc";
@@ -23,17 +23,19 @@ export default async function QbrHome({ searchParams }: { searchParams: Promise<
 
   const series = h.months.map((m) => ({
     month: monthAxisLabel(m.month, data.asOf), frequency: perLoggedIn(m, m.frequency), participation: m.activeUsers ? m.trainingUsers / m.activeUsers : null,
+    averageParticipation: m.activeUsers ? m.loggedInUsers / m.activeUsers : null,
   }));
 
   return (
     <div className="space-y-6">
       <PageHeader icon={House} title="Axonify Data Connect" subtitle={`${data.clientName} \u00b7 ${monthLabel(range.from)} to ${monthLabel(range.to)}`} />
 
-      <KpiStrip>
-        <KpiTile label="Engagement Health" metric="health" scope="month" scopeLabel="Month + snapshot" value={fmtPct(h.health, 0)} hint="50% participation + 50% knowledge" />
+      <KpiStrip cols={6}>
+        <KpiTile label="Engagement Health" metric="health" scope="month" scopeLabel="Month + snapshot" value={fmtPct(h.health, 0)} hint="50% training participation + 50% knowledge" />
         <KpiTile label="Average Frequency" metric="frequency" scope="month" value={fmtDays(h.latest ? perLoggedIn(h.latest, h.latest.frequency) : null)} hint="Days active per logged-in user" />
         <KpiTile label="Active Users" metric="activeUsers" scope="month" value={fmtCompact(h.latest?.activeUsers)} hint="Latest month in range" />
         <KpiTile label="Training Participation" metric="participation" scope="month" value={fmtPct(h.participation, 0)} hint="Training users ÷ active users" />
+        <KpiTile label="Average Participation" metric="averageParticipation" scope="month" value={fmtPct(h.averageParticipation, 0)} hint="Logged-in users ÷ active users" />
         <KpiTile label="Average Knowledge" metric="currentKnowledge" scope="snapshot" value={fmtPct(h.avgKnowledge, 0)} hint="Average current score across all topic levels (as in Axonify reports)" />
       </KpiStrip>
 
@@ -61,8 +63,8 @@ export default async function QbrHome({ searchParams }: { searchParams: Promise<
           <div className="p-4"><SingleLine data={series} xKey="month" yKey="frequency" label="Average Frequency" format="decimal" accent="orange" /></div>
         </Card>
         <Card>
-          <CardHeader title="Training Participation by Month" badge={<ScopeTag scope="range" />} subtitle="Training users ÷ active users" />
-          <div className="p-4"><SingleLine data={series} xKey="month" yKey="participation" label="Training Participation" format="pct" accent="green" /></div>
+          <CardHeader title="Training and Average Participation by Month" badge={<ScopeTag scope="range" />} subtitle="Training users and logged-in users ÷ active users" />
+          <div className="p-4"><MultiLine data={series} xKey="month" series={[{ key: "participation", label: "Training Participation", accent: "green" }, { key: "averageParticipation", label: "Average Participation", accent: "orange" }]} /></div>
         </Card>
       </div>
     </div>

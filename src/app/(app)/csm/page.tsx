@@ -35,8 +35,8 @@ function AccountCardView({ c, period }: { c: AccountCard; period: string }) {
         {!c.noData && (
           <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] items-end gap-4">
             <div>
-              <Sparkline values={c.spark} tone={tone} label={`Participation over the last ${c.spark.length} quarters for ${c.name}`} />
-              <p className="mt-1 text-[11px] text-slate-500">Participation, last {c.spark.length} quarters</p>
+              <Sparkline values={c.spark} tone={tone} label={`Training participation over the last ${c.spark.length} quarters for ${c.name}`} />
+              <p className="mt-1 text-[11px] text-slate-500">Training participation, last {c.spark.length} quarters</p>
             </div>
             <div className="text-right">
               <p className="text-xl font-semibold tabular-nums">{fmtPct(c.participation)}</p>
@@ -46,7 +46,8 @@ function AccountCardView({ c, period }: { c: AccountCard; period: string }) {
         )}
 
         {!c.noData && (
-          <dl className="mt-3 grid grid-cols-2 gap-2 text-xs">
+          <dl className="mt-3 grid grid-cols-3 gap-2 text-xs">
+            <div className="rounded-lg bg-biz-orange/10 px-2.5 py-1.5" title="Logged in ÷ active users: any use of the platform, not only training"><dt className="text-slate-500">Average Participation</dt><dd className="font-semibold tabular-nums">{fmtPct(c.averageParticipation)}</dd></div>
             <div className="rounded-lg bg-brand/10 px-2.5 py-1.5"><dt className="text-slate-500">Knowledge</dt><dd className="font-semibold tabular-nums">{fmtPct(c.knowledge)}</dd></div>
             <div className="rounded-lg bg-brand/10 px-2.5 py-1.5"><dt className="text-slate-500">Registered Users</dt><dd className="font-semibold tabular-nums">{fmtNumber(c.users ?? 0)}</dd></div>
           </dl>

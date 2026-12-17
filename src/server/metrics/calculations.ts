@@ -143,7 +143,7 @@ export function delta(current: number | null, prior: number | null): Delta {
 /** Which factor moved the health score most between two periods (weighted contribution). */
 export function contributingFactor(cur: DerivedMetrics, prev: DerivedMetrics) {
   const parts = [
-    { key: "participation", label: "Participation", d: diff(cur.participationRate, prev.participationRate) * HEALTH_WEIGHTS.participation },
+    { key: "participation", label: "Training participation", d: diff(cur.participationRate, prev.participationRate) * HEALTH_WEIGHTS.participation },
     { key: "knowledge", label: "Knowledge", d: diff(cur.avgKnowledge, prev.avgKnowledge) * HEALTH_WEIGHTS.knowledge },
   ].map((p) => ({ ...p, points: p.d * 100 }));
   return parts.sort((a, b) => Math.abs(b.points) - Math.abs(a.points));

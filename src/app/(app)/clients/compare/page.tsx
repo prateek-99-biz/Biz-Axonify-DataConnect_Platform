@@ -31,7 +31,7 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
     return { id: `${c.id}-${p}`, href: `/clients/${c.id}?period=${p}`, cells: {
       client: { v: c.name }, period: { v: p },
       users: { v: none ? null : m.registeredUsers, node: none ? "—" : fmtNumber(m.registeredUsers) },
-      participation: { v: m.participationRate, node: fmtPct(m.participationRate) }, knowledge: { v: m.avgKnowledge, node: fmtPct(m.avgKnowledge) },
+      participation: { v: m.participationRate, node: fmtPct(m.participationRate) }, averageParticipation: { v: m.loggedInRate, node: fmtPct(m.loggedInRate) }, knowledge: { v: m.avgKnowledge, node: fmtPct(m.avgKnowledge) },
       engagement: { v: m.engagementRate, node: fmtPct(m.engagementRate) }, health: { v: m.healthScore, node: fmtHealth(m.healthScore) },
     } };
   }));
@@ -51,6 +51,11 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
   const trend = shownQuarters.map((q) => {
     const point: Record<string, number | string | null> = { period: q };
     selected.forEach((c) => { point[c.id] = aggregate(rowsFor(c.id), [q]).participationRate; });
+    return point;
+  });
+  const avgTrend = shownQuarters.map((q) => {
+    const point: Record<string, number | string | null> = { period: q };
+    selected.forEach((c) => { point[c.id] = aggregate(rowsFor(c.id), [q]).loggedInRate; });
     return point;
   });
   const bars = selected.map((c) => {
@@ -90,12 +95,13 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
             </p>
           )}
           <div className="grid gap-4 xl:grid-cols-2">
-            <Card><CardHeader title="Participation Over Time" subtitle={showAll ? "Full history" : "Last 8 quarters"} action={quarters.length > 8 ? <Link href={historyHref} className="text-xs underline">{showAll ? "Show last 8 quarters" : "Show all history"}</Link> : undefined} /><div className="p-4"><TrendChart entities data={trend} series={selected.map((c) => ({ key: c.id, label: c.name }))} /></div></Card>
+            <Card><CardHeader title="Training Participation Over Time" subtitle={`Trained ÷ active users · ${showAll ? "full history" : "last 8 quarters"}`} action={quarters.length > 8 ? <Link href={historyHref} className="text-xs underline">{showAll ? "Show last 8 quarters" : "Show all history"}</Link> : undefined} /><div className="p-4"><TrendChart entities data={trend} series={selected.map((c) => ({ key: c.id, label: c.name }))} /></div></Card>
+            <Card><CardHeader title="Average Participation Over Time" subtitle={`Logged in ÷ active users · ${showAll ? "full history" : "last 8 quarters"}`} action={quarters.length > 8 ? <Link href={historyHref} className="text-xs underline">{showAll ? "Show last 8 quarters" : "Show all history"}</Link> : undefined} /><div className="p-4"><TrendChart entities data={avgTrend} series={selected.map((c) => ({ key: c.id, label: c.name }))} /></div></Card>
             <Card><CardHeader title="Health Score" subtitle={healthSubtitle} /><div className="p-4">{healthPeriods.length === 0 ? <p className="py-10 text-center text-sm text-slate-500">No health score is available for the selected quarters.</p> : <CompareBars entities xKey="client" format="number" data={bars} series={healthPeriods.map((p) => ({ key: p, label: p }))} refLines={[{ y: RISK_THRESHOLDS.healthy, label: "Healthy" }, { y: RISK_THRESHOLDS.moderate, label: "Moderate" }, { y: RISK_THRESHOLDS.atRisk, label: "At Risk" }]} />}</div></Card>
           </div>
           <Card><CardHeader title="Side by Side" />
             <DataTable searchable={false} canExport={can(user.role, "export:csv")} exportName="client-comparison"
-              columns={[{ key: "client", header: "Client" }, { key: "period", header: "Period" }, { key: "users", header: "Users", align: "right" }, { key: "participation", header: "Participation", align: "right" }, { key: "knowledge", header: "Knowledge", align: "right" }, { key: "engagement", header: "Active Accounts", align: "right" }, { key: "health", header: "Health", align: "right" }]}
+              columns={[{ key: "client", header: "Client" }, { key: "period", header: "Period" }, { key: "users", header: "Users", align: "right" }, { key: "participation", header: "Training Participation", align: "right", hint: "Trained ÷ active users" }, { key: "averageParticipation", header: "Average Participation", align: "right", hint: "Logged in ÷ active users" }, { key: "knowledge", header: "Knowledge", align: "right" }, { key: "engagement", header: "Active Accounts", align: "right" }, { key: "health", header: "Health", align: "right" }]}
               rows={tableRows} /></Card>
         </>
       )}

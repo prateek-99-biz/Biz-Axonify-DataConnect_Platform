@@ -57,6 +57,8 @@ export function fmtPts(d: number | null | undefined, digits = 0) {
 }
 
 export const participation = (m: Pick<MonthEngagement, "trainingUsers" | "activeUsers">) => div(m.trainingUsers, m.activeUsers);
+/** Logged-in users ÷ active users: Axonify's Average Participation, which counts any use of the platform, not only training. */
+export const averageParticipation = (m: Pick<MonthEngagement, "loggedInUsers" | "activeUsers">) => div(m.loggedInUsers, m.activeUsers);
 
 type TreeNode = { id: string; parentId: string | null };
 
@@ -121,6 +123,7 @@ export interface TeamRow {
   team: TeamNode;
   activeUsers: number;
   participation: number | null;
+  averageParticipation: number | null;
   frequency: number | null;
   status: TeamStatus | null;
   trend: TeamTrend;
@@ -156,7 +159,7 @@ export function teamRows(teams: TeamNode[], teamMonths: TeamMonth[], range: Rang
     const p = prev ? byKey.get(`${team.id}|${prev}`) : undefined;
     const part = div(c.trainingUsers, c.activeUsers);
     // A team where nobody logged in shows no frequency, but still scores 0 on it for its status.
-    return [{ team, activeUsers: c.activeUsers, participation: part, frequency: perLoggedIn(c, c.frequency), status: teamStatus(part, c.frequency), trend: teamTrend(part, p ? div(p.trainingUsers, p.activeUsers) : null) }];
+    return [{ team, activeUsers: c.activeUsers, participation: part, averageParticipation: averageParticipation(c), frequency: perLoggedIn(c, c.frequency), status: teamStatus(part, c.frequency), trend: teamTrend(part, p ? div(p.trainingUsers, p.activeUsers) : null) }];
   });
 }
 
@@ -244,6 +247,7 @@ export function headline(data: DashboardData, range: Range) {
     months,
     latest,
     participation: part,
+    averageParticipation: latest ? averageParticipation(latest) : null,
     avgKnowledge: data.knowledge.current,
     health: engagementHealth(part, data.knowledge.current),
   };

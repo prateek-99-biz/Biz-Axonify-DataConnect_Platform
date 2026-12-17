@@ -269,7 +269,7 @@ describe("client insights and the leaderboard", () => {
     expect(renewalRisk("unknown", 10)).toBe("Unknown");
   });
 
-  it("flags sharp falls in engagement, Max and broadcast reach", () => {
+  it("flags sharp falls in average participation, Max and broadcast reach", () => {
     const rows = [
       month("d", "2026-04", { activeUsers: 100, loggedInUsers: 80, maxQueries: 100, commsReachUsers: 60 }),
       month("d", "2026-07", { activeUsers: 100, loggedInUsers: 55, maxQueries: 10, commsReachUsers: 40 }),
@@ -278,7 +278,7 @@ describe("client insights and the leaderboard", () => {
     ];
     const s = buildInsights([client("d"), client("e")], [], rows, Q3);
     const drops = usageDrops(s.clients);
-    expect(drops.map((d) => `${d.clientId}:${d.what}:${d.severity}`)).toEqual(["d:Engagement:critical", "d:Max Questions:critical", "d:Broadcast Reach:warning"]);
+    expect(drops.map((d) => `${d.clientId}:${d.what}:${d.severity}`)).toEqual(["d:Average Participation:critical", "d:Max Questions:critical", "d:Broadcast Reach:warning"]);
   });
 
   it("says whether a contract is good value", () => {

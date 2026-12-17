@@ -24,7 +24,8 @@ export const accentFor = (metric?: string): Accent => (metric && BY_METRIC[metri
 const KNOWLEDGE_KPIS: ReadonlySet<KpiMetric> = new Set<KpiMetric>([
   "currentKnowledge", "baselineKnowledge", "lift", "confidence", "experts", "topicCompletion", "graduateExpert", "notStarted", "questionPool", "monthsToGraduate",
 ]);
-const INTENSITY_KPIS: ReadonlySet<KpiMetric> = new Set<KpiMetric>(["frequency", "time"]);
+// Average Participation is any use of the platform, so it takes the engagement colour and sits apart from training's green.
+const INTENSITY_KPIS: ReadonlySet<KpiMetric> = new Set<KpiMetric>(["frequency", "time", "averageParticipation"]);
 
 /** The accent for a client-dashboard KPI tile: learning measures purple, usage intensity orange, people and participation green. */
 export function accentForKpi(metric?: KpiMetric): Accent {

@@ -44,6 +44,7 @@ describe("database outage marker", () => {
     expect(isDatabaseUnreachable(Object.assign(new Error("Can't reach database server at `x:5432`"), { name: "PrismaClientInitializationError" }))).toBe(true);
     expect(isDatabaseUnreachable({ code: "P1001" })).toBe(true);
     expect(isDatabaseUnreachable({ message: "Server has closed the connection." })).toBe(true);
+    expect(isDatabaseUnreachable({ name: "PrismaClientUnknownRequestError", message: "FATAL: (EMAXCONNSESSION) max clients reached in session mode" })).toBe(true);
     expect(isDatabaseUnreachable({ code: "P2002", message: "Unique constraint failed" })).toBe(false);
   });
   it("carries a digest the error page can read, since Next.js hides the message", () => {

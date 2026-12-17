@@ -81,7 +81,7 @@ export const METRIC_DEFINITIONS: MetricDefinition[] = [
   {
     key: "login_engagement",
     name: "Average Participation (Logged In)",
-    description: "Share of active users who logged in, in an average month. This is Axonify's 'Average Participation' (Reports, Participation). It is shown as Average Participation on Client 360, Portfolio and the client list, and as Engagement on the Insights pages and the Client Leaderboard. It is higher than Training Participation, which counts only those who also trained. Logged-in counts exist by month only, so there is none before November 2024.",
+    description: "Share of active users who logged in, in an average month. This is Axonify's 'Average Participation' (Reports, Participation). It counts any use of the platform (training, Max, broadcasts, chat, communities) and is shown beside Training Participation on every page, which counts only those who also trained, so it reads higher. Logged-in counts exist by month only, so there is none before November 2024.",
     formula: "Users with at least one session in the month ÷ active users, summed over the months of the period",
     unit: "ratio",
     status: "provisional",
